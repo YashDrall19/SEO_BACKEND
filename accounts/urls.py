@@ -1,0 +1,53 @@
+from django.urls import path
+
+from accounts.views import (
+    AccountDeactivateView,
+    AdminUserActivationView,
+    AdminUserListView,
+    LoginView,
+    LogoutView,
+    MFAEnableView,
+    MFASetupView,
+    PasswordChangeView,
+    PasswordResetConfirmView,
+    PasswordResetRequestView,
+    PhoneVerificationConfirmView,
+    PhoneVerificationRequestView,
+    RegisterView,
+    ResendEmailVerificationView,
+    SafeTokenRefreshView,
+    UserDataExportView,
+    UserMeView,
+    UserProfileUpdateView,
+    UserSessionListView,
+    UserSessionRevokeView,
+    UserSettingsUpdateView,
+    VerifyEmailView,
+)
+
+app_name = "accounts"
+
+urlpatterns = [
+    path("auth/register/", RegisterView.as_view(), name="register"),
+    path("auth/login/", LoginView.as_view(), name="login"),
+    path("auth/logout/", LogoutView.as_view(), name="logout"),
+    path("auth/token/refresh/", SafeTokenRefreshView.as_view(), name="token-refresh"),
+    path("auth/email/verify/", VerifyEmailView.as_view(), name="email-verify"),
+    path("auth/email/resend/", ResendEmailVerificationView.as_view(), name="email-resend"),
+    path("auth/phone/request/", PhoneVerificationRequestView.as_view(), name="phone-request"),
+    path("auth/phone/verify/", PhoneVerificationConfirmView.as_view(), name="phone-verify"),
+    path("auth/password-reset/", PasswordResetRequestView.as_view(), name="password-reset"),
+    path("auth/password-reset/confirm/", PasswordResetConfirmView.as_view(), name="password-reset-confirm"),
+    path("auth/password-change/", PasswordChangeView.as_view(), name="password-change"),
+    path("auth/mfa/setup/", MFASetupView.as_view(), name="mfa-setup"),
+    path("auth/mfa/enable/", MFAEnableView.as_view(), name="mfa-enable"),
+    path("auth/sessions/", UserSessionListView.as_view(), name="sessions-list"),
+    path("auth/sessions/<uuid:session_id>/revoke/", UserSessionRevokeView.as_view(), name="session-revoke"),
+    path("users/me/", UserMeView.as_view(), name="user-me"),
+    path("users/profile/", UserProfileUpdateView.as_view(), name="user-profile"),
+    path("users/settings/", UserSettingsUpdateView.as_view(), name="user-settings"),
+    path("users/export/", UserDataExportView.as_view(), name="user-export"),
+    path("users/deactivate/", AccountDeactivateView.as_view(), name="user-deactivate"),
+    path("admin/users/", AdminUserListView.as_view(), name="admin-users"),
+    path("admin/users/<uuid:user_id>/<str:action>/", AdminUserActivationView.as_view(), name="admin-user-action"),
+]

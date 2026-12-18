@@ -1,0 +1,41 @@
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Databases & Logs
+db.sqlite3
+db.sqlite3-journal
+*.log
+logs/
+
+# Media & Static builds
+media/
+staticfiles/
+
+# Test & Tool Caches
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

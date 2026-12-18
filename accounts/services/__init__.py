@@ -1,0 +1,31 @@
+from accounts.services.auth_service import (
+    authenticate_user,
+    change_password,
+    confirm_password_reset,
+    confirm_phone_verification,
+    enable_mfa,
+    initiate_mfa_setup,
+    issue_email_verification,
+    logout_user,
+    register_user,
+    request_password_reset,
+    request_phone_verification,
+    revoke_all_user_tokens,
+    verify_email_token,
+)
+
+__all__ = [
+    "authenticate_user",
+    "change_password",
+    "confirm_password_reset",
+    "confirm_phone_verification",
+    "enable_mfa",
+    "initiate_mfa_setup",
+    "issue_email_verification",
+    "logout_user",
+    "register_user",
+    "request_password_reset",
+    "request_phone_verification",
+    "revoke_all_user_tokens",
+    "verify_email_token",
+]
