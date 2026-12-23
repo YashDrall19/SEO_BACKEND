@@ -2,7 +2,7 @@ import pytest
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounts.models import AccountMode, User, UserProfile, UserRole
+from accounts.models import AccountMode, User, UserProfile, UserRole, UserSession
 from projects.services import create_project
 
 
@@ -41,6 +41,8 @@ def auth_client(api_client):
     def _make(user: User) -> APIClient:
         client = APIClient()
         refresh = RefreshToken.for_user(user)
+        session = UserSession.objects.create(user=user, jti=refresh["jti"])
+        refresh["sid"] = str(session.pk)
         client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh.access_token}")
         return client
 

@@ -6,7 +6,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from accounts.models import User, UserSession
+from accounts.authentication import SessionRefreshSerializer
+from accounts.models import ADMIN_ROLES, User, UserRole, UserSession
 from accounts.permissions import IsAdminRole, IsMFAAdmin, IsVerifiedActiveUser
 from accounts.serializers import (
     AdminUserSerializer,
@@ -119,6 +120,7 @@ class LogoutView(APIView):
 
 
 class SafeTokenRefreshView(TokenRefreshView):
+    serializer_class = SessionRefreshSerializer
     permission_classes = [permissions.AllowAny]
 
 
@@ -151,6 +153,7 @@ class PasswordResetConfirmView(APIView):
 
 
 class PasswordChangeView(APIView):
+    throttle_scope = "account_security"
     permission_classes = [IsVerifiedActiveUser]
 
     @extend_schema(request=PasswordChangeSerializer, responses={200: dict})
@@ -167,6 +170,7 @@ class PasswordChangeView(APIView):
 
 
 class PhoneVerificationRequestView(APIView):
+    throttle_scope = "account_security"
     permission_classes = [IsVerifiedActiveUser]
 
     @extend_schema(request=PhoneRequestSerializer, responses={200: dict})
@@ -178,6 +182,7 @@ class PhoneVerificationRequestView(APIView):
 
 
 class PhoneVerificationConfirmView(APIView):
+    throttle_scope = "account_security"
     permission_classes = [IsVerifiedActiveUser]
 
     @extend_schema(request=PhoneVerifySerializer, responses={200: UserMeSerializer})
@@ -189,6 +194,7 @@ class PhoneVerificationConfirmView(APIView):
 
 
 class MFASetupView(APIView):
+    throttle_scope = "account_security"
     permission_classes = [IsVerifiedActiveUser]
 
     @extend_schema(request=None, responses={200: dict})
@@ -198,6 +204,7 @@ class MFASetupView(APIView):
 
 
 class MFAEnableView(APIView):
+    throttle_scope = "account_security"
     permission_classes = [IsVerifiedActiveUser]
 
     @extend_schema(request=MFAEnableSerializer, responses={200: dict})
@@ -334,6 +341,9 @@ class AdminUserActivationView(APIView):
     @extend_schema(request=None, responses={200: AdminUserSerializer})
     def post(self, request, user_id, action):
         target = get_object_or_404(User, id=user_id)
+        privileged = target.is_superuser or target.is_staff or target.role in ADMIN_ROLES
+        if target.pk == request.user.pk or (privileged and request.user.role != UserRole.SUPER_ADMIN):
+            return Response({"detail": "Account change not permitted."}, status=status.HTTP_403_FORBIDDEN)
         if action == "activate":
             target.is_active = True
             target.deleted_at = None

@@ -1,4 +1,4 @@
-# RankPilot Backend (Django / DRF / PostgreSQL / Celery)
+# RankPilot Backend (Django / DRF / MariaDB / Celery)
 
 Secure, multi-tenant backend for the **RankPilot** autonomous SEO SaaS platform, built strictly with standard Django project layout (`django-admin startproject config .`).
 
@@ -6,7 +6,7 @@ Secure, multi-tenant backend for the **RankPilot** autonomous SEO SaaS platform,
 
 - **Runtime**: Python 3.12+ (tested on 3.14.6)
 - **Framework**: Django 6.1, Django REST Framework 3.18
-- **Database**: MariaDB (active local config via `mysqlclient`) / PostgreSQL (supported via `DATABASE_URL`)
+- **Database**: MariaDB via Django's MySQL-compatible backend and `mysqlclient`
 - **Broker & Cache**: Redis + Celery
 - **Auth & Security**: Argon2id password hashing, SimpleJWT (short-lived access + rotating blacklisted refresh), TOTP MFA for admins, Fernet/MultiFernet secret encryption, IP-pinned SSRF protection, immutable `AuditLog`
 - **API Docs**: `drf-spectacular` (`/api/schema/`, `/api/docs/`, `/api/redoc/`)
@@ -31,7 +31,7 @@ All 14 Django apps sit directly alongside `manage.py`:
 - `analytics/` — Project, user, and admin statistics
 - `notifications/` — Async email & in-app notifications
 
-## Local Setup (PostgreSQL + Redis)
+## Local Setup (MariaDB + Redis)
 
 1. Create and activate virtual environment, then install dependencies:
    ```bash
@@ -39,22 +39,23 @@ All 14 Django apps sit directly alongside `manage.py`:
    source venv/bin/activate
    pip install -r requirements/dev.txt
    ```
-2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `REDIS_URL`, `CELERY_BROKER_URL`, `SECRET_KEY`, and a valid Fernet `CREDENTIAL_ENCRYPTION_KEY`:
+2. Copy `.env.example` to `.env` and set `MARIADB_*`, `REDIS_URL`, `CELERY_BROKER_URL`, `SECRET_KEY`, and a valid Fernet `CREDENTIAL_ENCRYPTION_KEY`:
    ```bash
    cp .env.example .env
    python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
    ```
-3. Ensure MariaDB (or PostgreSQL) and Redis are running, configure `DATABASE_URL` in `.env`, then migrate and provision an admin:
+3. Ensure MariaDB and Redis are running, configure `MARIADB_*` in `.env`, then migrate and provision an admin:
    ```bash
    python manage.py migrate
    python manage.py create_rankpilot_admin --email admin@rankpilot.local --password 'Str0ng!AdminPassword'
    ```
-4. Run API server and Celery worker:
+4. Run the API, Celery and [private audit worker](docs/enquiry-audits.md) in separate terminals:
    ```bash
    python manage.py runserver
    celery -A config worker -l info
+   python manage.py run_audit_worker
    ```
-5. Run automated tests (requires PostgreSQL test DB permissions on `DATABASE_URL`):
+5. Run automated tests:
    ```bash
    pytest
    ```

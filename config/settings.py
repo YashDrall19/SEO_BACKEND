@@ -22,6 +22,8 @@ if env_file.exists():
     environ.Env.read_env(str(env_file))
 
 APP_ENV = env("APP_ENV")
+if APP_ENV not in {"development", "test", "production"}:
+    raise ValueError("APP_ENV must be development, test or production.")
 if "pytest" in sys.modules or "test" in sys.argv:
     if APP_ENV != "production":
         APP_ENV = "test"
@@ -106,22 +108,25 @@ WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
 # ==============================================================================
-# Database (MariaDB / PostgreSQL via DATABASE_URL)
+# MariaDB database. Django's MySQL-compatible backend is used for MariaDB.
 # ==============================================================================
 DATABASES = {
-    "default": env.db(
-        "DATABASE_URL",
-        default="mysql://root:@127.0.0.1:3306/rankpilot",
-    )
+    "default": {
+        "ENGINE": "django.db.backends.mysql",
+        "NAME": env("MARIADB_DATABASE", default="rankpilot"),
+        "USER": env("MARIADB_USER", default="rankpilot"),
+        "PASSWORD": env("MARIADB_PASSWORD", default=""),
+        "HOST": env("MARIADB_HOST", default="127.0.0.1"),
+        "PORT": env("MARIADB_PORT", default="3306"),
+        "CONN_MAX_AGE": env.int("CONN_MAX_AGE", default=60),
+        "ATOMIC_REQUESTS": False,
+        "OPTIONS": {
+            "charset": "utf8mb4",
+            "collation": "utf8mb4_unicode_ci",
+            "init_command": "SET sql_mode='STRICT_TRANS_TABLES'",
+        },
+    }
 }
-DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)
-DATABASES["default"]["ATOMIC_REQUESTS"] = False
-if DATABASES["default"].get("ENGINE") == "django.db.backends.mysql":
-    DATABASES["default"].setdefault("OPTIONS", {})
-    DATABASES["default"]["OPTIONS"].setdefault("charset", "utf8mb4")
-    DATABASES["default"]["OPTIONS"].setdefault(
-        "init_command", "SET sql_mode='STRICT_TRANS_TABLES'"
-    )
 
 # ==============================================================================
 # Cache & Celery (Redis)
@@ -132,7 +137,9 @@ CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": REDIS_URL,
+        "KEY_PREFIX": f"rankpilot:{APP_ENV}:v2",
         "OPTIONS": {
+            "SERIALIZER": "django_redis.serializers.json.JSONSerializer",
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
             "IGNORE_EXCEPTIONS": APP_ENV != "production",
         },
@@ -145,7 +152,14 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = "UTC"
-CELERY_TASK_TRACK_STARTED = True
+CELERY_TASK_TRACK_STARTED = False
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_RESULT_EXPIRES = 900
+CELERY_RESULT_ACCEPT_CONTENT = ["json"]
+CELERY_WORKER_ENABLE_REMOTE_CONTROL = False
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+CELERY_WORKER_SEND_TASK_EVENTS = False
+CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {"global_keyprefix": f"rankpilot:{APP_ENV}:results:"}
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
 CELERY_TASK_TIME_LIMIT = env.int("CELERY_TASK_TIME_LIMIT", default=600)
@@ -186,9 +200,13 @@ SIMPLE_JWT = {
 # ==============================================================================
 # Django REST Framework & OpenAPI
 # ==============================================================================
+TRUSTED_PROXY_HOPS = max(0, env.int("TRUSTED_PROXY_HOPS", default=0))
+IP_GEOLOCATION_ENABLED = env.bool("IP_GEOLOCATION_ENABLED", default=False)
 REST_FRAMEWORK = {
+    "NUM_PROXIES": TRUSTED_PROXY_HOPS,
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
+        "accounts.authentication.APIAuthentication",
+        "accounts.authentication.BrowserAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
@@ -211,7 +229,10 @@ REST_FRAMEWORK = {
         "user": "1000/hour",
         "auth_login": "10/minute",
         "auth_register": "5/hour",
+        "account_security": "10/minute",
         "password_reset": "5/hour",
+        "audit_enquiry": env("AUDIT_ENQUIRY_RATE_LIMIT", default="5/hour"),
+        "telemetry": "360/hour",
         "public_audit": env("PUBLIC_AUDIT_RATE_LIMIT", default="5/hour"),
         "brain_ask": "30/hour",
     },
@@ -247,7 +268,13 @@ SPECTACULAR_SETTINGS = {
 # ==============================================================================
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024  # 5 MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024  # 5 MB
-CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_CREDENTIALS = False
+SESSION_COOKIE_NAME = "rankpilot_session"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_AGE = 8 * 60 * 60
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_NAME = "rankpilot_csrf"
 
 # ==============================================================================
 # Internationalization, Static & Media
@@ -313,6 +340,9 @@ STRIPE_PRICE_ID_PRO = env("STRIPE_PRICE_ID_PRO", default="")
 STRIPE_PRICE_ID_AGENCY = env("STRIPE_PRICE_ID_AGENCY", default="")
 
 MAX_CRAWLS_PER_HOUR = env.int("MAX_CRAWLS_PER_HOUR", default=5)
+ENQUIRY_CRAWL_MAX_PAGES = env.int("ENQUIRY_CRAWL_MAX_PAGES", default=5000)
+ENQUIRY_CRAWL_MAX_SECONDS = env.int("ENQUIRY_CRAWL_MAX_SECONDS", default=7200)
+ENQUIRY_CRAWL_DELAY = env.float("ENQUIRY_CRAWL_DELAY", default=0.5)
 MAX_CRAWL_PAGES = env.int("MAX_CRAWL_PAGES", default=12)
 OUTBOUND_HTTP_TIMEOUT_SECONDS = env.int("OUTBOUND_HTTP_TIMEOUT_SECONDS", default=15)
 MAX_CRAWL_RESPONSE_BYTES = env.int("MAX_CRAWL_RESPONSE_BYTES", default=2 * 1024 * 1024)
@@ -332,6 +362,7 @@ LOGGING = {
     },
     "formatters": {
         "structured": {
+            "()": "core.logging.RedactingFormatter",
             "format": "[{asctime}] {levelname} {name} {message}",
             "style": "{",
         },
@@ -342,6 +373,12 @@ LOGGING = {
             "filters": ["redact_sensitive"],
             "formatter": "structured",
         },
+    },
+    "loggers": {
+        "django": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "django.server": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        "httpx": {"level": "WARNING"},
+        "httpcore": {"level": "WARNING"},
     },
     "root": {
         "handlers": ["console"],
@@ -364,3 +401,7 @@ else:
     from config.settings_dev import apply_dev_settings
 
     apply_dev_settings(globals(), env)
+
+# Offline responsive layout checks and PDF rendering
+AUDIT_DEVICE_CHECKS = env.bool("AUDIT_DEVICE_CHECKS", default=True)
+AUDIT_BROWSER_CHANNEL = env("AUDIT_BROWSER_CHANNEL", default="")

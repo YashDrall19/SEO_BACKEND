@@ -1,6 +1,8 @@
 # API & Environment Reference
 
-Interactive OpenAPI documentation is served at `/api/docs/` (Swagger) and `/api/redoc/` (ReDoc), with raw schema at `/api/schema/`.
+In development and tests, interactive OpenAPI documentation is served at `/api/docs/` (Swagger) and `/api/redoc/` (ReDoc), with raw schema at `/api/schema/`.
+
+The browser uses the same-origin Next proxy at `/api/rankpilot/auth/browser`. Django handles it at `/api/v1/auth/browser/`. GET returns the current user or null and a CSRF token. POST accepts email, password and optional `otp_code` and rotates the session and CSRF token. DELETE ends the session. Both mutations require `X-CSRFToken`. Non-browser API clients continue to use login and refresh with revocable JWTs.
 
 ## Versioned Endpoints (`/api/v1/`)
 
@@ -18,4 +20,6 @@ Interactive OpenAPI documentation is served at `/api/docs/` (Swagger) and `/api/
 
 ## Environment Variables
 
-See `.env.example` for the complete list covering `APP_ENV`, `SECRET_KEY`, `CREDENTIAL_ENCRYPTION_KEY`, `DATABASE_URL`, `REDIS_URL`, `CELERY_*`, `SEMRUSH_API_KEY`, `DATAFORSEO_*`, `SEARLO_API_KEY`, `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_*`, and `STRIPE_*`.
+See `.env.example` for the complete list covering `APP_ENV`, `SECRET_KEY`, `CREDENTIAL_ENCRYPTION_KEY`, `MARIADB_*`, `REDIS_URL`, `CELERY_*`, `SEMRUSH_API_KEY`, `DATAFORSEO_*`, `SEARLO_API_KEY`, `LLM_PROVIDER`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_*`, and `STRIPE_*`.
+
+See [Private website audits](enquiry-audits.md) for form submission, report access and admin reruns.

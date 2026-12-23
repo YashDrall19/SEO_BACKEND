@@ -29,6 +29,7 @@ from accounts.models import (
     UserRole,
     UserSession,
 )
+from core.middleware import client_ip
 from core.security.audit import record_audit_event
 from core.security.encryption import decrypt_secret, encrypt_secret
 
@@ -167,6 +168,7 @@ def authenticate_user(
     email: str,
     password: str,
     otp_code: str = "",
+    browser: bool = False,
     request: Any = None,
 ) -> dict[str, Any]:
     normalized_email = email.strip().lower()
@@ -216,11 +218,11 @@ def authenticate_user(
     auth_user.locked_until = None
     auth_user.save(update_fields=["failed_login_attempts", "locked_until", "updated_at"])
 
-    refresh = RefreshToken.for_user(auth_user)
-    jti = str(refresh.get("jti", ""))
-    ip_addr = request.META.get("REMOTE_ADDR") if request else None
+    refresh = None if browser else RefreshToken.for_user(auth_user)
+    jti = secrets.token_hex(24) if browser else str(refresh["jti"])
+    ip_addr = client_ip(request) if request else None
     ua = (request.META.get("HTTP_USER_AGENT") or "")[:512] if request else ""
-    UserSession.objects.create(user=auth_user, jti=jti, ip_address=ip_addr, user_agent=ua)
+    session = UserSession.objects.create(user=auth_user, jti=jti, ip_address=ip_addr, user_agent=ua)
 
     record_audit_event(
         event_type="auth.login_success",
@@ -230,6 +232,9 @@ def authenticate_user(
         request=request,
     )
 
+    if browser:
+        return {"session_id": str(session.id), "user": auth_user}
+    refresh["sid"] = str(session.id)
     return {
         "access": str(refresh.access_token),
         "refresh": str(refresh),
@@ -241,11 +246,11 @@ def logout_user(*, user: User, refresh_token: str, request: Any = None) -> None:
     try:
         token = RefreshToken(refresh_token)
         jti = str(token.get("jti", ""))
+        if str(token["user_id"]) != str(user.pk):
+            raise exceptions.ValidationError({"refresh": "Invalid refresh token."})
         token.blacklist()
-        if jti:
-            UserSession.objects.filter(user=user, jti=jti, revoked_at__isnull=True).update(
-                revoked_at=timezone.now()
-            )
+        lookup = {"pk": token["sid"]} if token.get("sid") else {"jti": jti}
+        UserSession.objects.filter(user=user, revoked_at__isnull=True, **lookup).update(revoked_at=timezone.now())
     except TokenError as exc:
         raise exceptions.ValidationError({"refresh": "Invalid or expired refresh token."}) from exc
 
@@ -373,6 +378,8 @@ def confirm_phone_verification(*, user: User, code: str) -> User:
 
 
 def initiate_mfa_setup(*, user: User) -> dict[str, str]:
+    if user.mfa_enabled:
+        raise exceptions.ValidationError("Multi-factor authentication is already enabled.")
     secret = pyotp.random_base32()
     user.mfa_secret_encrypted = encrypt_secret(secret)
     user.mfa_enabled = False

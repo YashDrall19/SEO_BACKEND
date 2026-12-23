@@ -3,6 +3,7 @@ from django.urls import path
 from analytics.views import (
     AdminAnalyticsView,
     AdminDashboardInsightsView,
+    AdminEnquiryCountView,
     AdminEnquiryDetailView,
     AdminEnquiryListView,
     AdminTestimonialDetailView,
@@ -27,6 +28,7 @@ urlpatterns = [
     path("admin/testimonials/<uuid:testimonial_id>/", AdminTestimonialDetailView.as_view(), name="admin-testimonial-detail"),
     path("public/enquiries/", PublicEnquiryCreateView.as_view(), name="public-enquiries"),
     path("admin/enquiries/", AdminEnquiryListView.as_view(), name="admin-enquiries"),
+    path("admin/enquiries/count/", AdminEnquiryCountView.as_view(), name="admin-enquiry-count"),
     path("admin/enquiries/<uuid:enquiry_id>/", AdminEnquiryDetailView.as_view(), name="admin-enquiry-detail"),
     path("public/telemetry/visit/", PublicTelemetryVisitView.as_view(), name="public-telemetry-visit"),
     path("public/telemetry/heartbeat/", PublicTelemetryHeartbeatView.as_view(), name="public-telemetry-heartbeat"),

@@ -1,6 +1,6 @@
 from rest_framework import permissions
 
-from accounts.models import ADMIN_ROLES
+from accounts.models import ADMIN_ROLES, UserRole
 
 
 class IsVerifiedActiveUser(permissions.BasePermission):
@@ -30,6 +30,8 @@ class IsAdminRole(permissions.BasePermission):
             user
             and user.is_authenticated
             and user.is_active
+            and user.deleted_at is None
+            and user.is_email_verified
             and user.is_staff
             and user.role in ADMIN_ROLES
         )
@@ -42,3 +44,9 @@ class IsMFAAdmin(IsAdminRole):
 
     def has_permission(self, request, view):
         return super().has_permission(request, view) and bool(request.user.mfa_enabled)
+
+class IsSuperAdminRole(IsAdminRole):
+    message = "Super administrator privileges are required."
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and request.user.role == UserRole.SUPER_ADMIN

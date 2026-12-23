@@ -34,7 +34,7 @@ class BrainEntry(TimeStampedUUIDModel):
     tags = models.JSONField(default=list, blank=True)
     source_ref = models.CharField(max_length=128, blank=True, default="")
     metadata = models.JSONField(default=dict, blank=True)
-    # Placeholder for future pgvector VectorField migration without changing service API
+    # MariaDB JSON placeholder for future embedding storage.
     embedding_vector = models.JSONField(null=True, blank=True)
 
     class Meta:

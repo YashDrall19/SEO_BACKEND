@@ -11,7 +11,7 @@ User = get_user_model()
 def keyword_discovery_task(
     self, *, user_id: str, project_id: str, topic: str = "", country: str = "", language: str = ""
 ) -> str:
-    user = User.objects.filter(id=user_id, is_active=True).first()
+    user = User.objects.filter(id=user_id, is_active=True, deleted_at=None, is_email_verified=True).first()
     if not user:
         return "unauthorized"
     project = get_project_for_user(user, project_id, require_write=True)
@@ -21,7 +21,7 @@ def keyword_discovery_task(
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=30)
 def competitor_analysis_task(self, *, user_id: str, project_id: str, keyword: str) -> str:
-    user = User.objects.filter(id=user_id, is_active=True).first()
+    user = User.objects.filter(id=user_id, is_active=True, deleted_at=None, is_email_verified=True).first()
     if not user:
         return "unauthorized"
     project = get_project_for_user(user, project_id, require_write=True)
@@ -31,7 +31,7 @@ def competitor_analysis_task(self, *, user_id: str, project_id: str, keyword: st
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=30)
 def deep_research_task(self, *, user_id: str, project_id: str, keyword: str, country: str = "us", language: str = "en") -> str:
-    user = User.objects.filter(id=user_id, is_active=True).first()
+    user = User.objects.filter(id=user_id, is_active=True, deleted_at=None, is_email_verified=True).first()
     if not user:
         return "unauthorized"
     project = get_project_for_user(user, project_id, require_write=True)

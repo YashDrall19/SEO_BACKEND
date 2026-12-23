@@ -14,11 +14,22 @@ def run_site_crawl_task(self, crawl_id: str, user_id: str | None = None, project
     if not crawl:
         return "missing"
 
-    if user_id and project_id:
-        user = User.objects.filter(id=user_id, is_active=True).first()
-        if not user:
-            return "unauthorized_user"
-        get_project_for_user(user, project_id, require_write=True)
+    if not user_id or not project_id or str(crawl.user_id) != user_id or str(crawl.project_id) != project_id:
+        return "unauthorized_user"
+    if crawl.status != "queued":
+        return crawl.status
+    user = User.objects.filter(id=user_id, is_active=True, deleted_at=None, is_email_verified=True).first()
+    if not user:
+        return "unauthorized_user"
+    get_project_for_user(user, project_id, require_write=True)
 
     execute_crawl(crawl, max_pages=3 if crawl.is_public else None)
     return crawl.status
+
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=30)
+def run_enquiry_audit_task(self, report_id: str) -> str:
+    from seo_audit.enquiry_audit import execute_enquiry_audit
+
+    report = execute_enquiry_audit(report_id)
+    return report.status if report else "missing"

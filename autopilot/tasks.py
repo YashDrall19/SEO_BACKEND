@@ -13,10 +13,10 @@ User = get_user_model()
 
 
 def _revalidate_task_context(workflow_id: str, user_id: str, project_id: str):
-    workflow = WorkflowExecution.objects.filter(id=workflow_id).first()
+    workflow = WorkflowExecution.objects.filter(id=workflow_id, user_id=user_id, project_id=project_id).first()
     if not workflow:
         return None, None, None
-    user = User.objects.filter(id=user_id, is_active=True, is_email_verified=True).first()
+    user = User.objects.filter(id=user_id, is_active=True, is_email_verified=True, deleted_at=None).first()
     if not user:
         workflow.status = WorkflowStatus.FAILED
         workflow.error_message = "User account is inactive or unauthorized."
@@ -76,10 +76,10 @@ def run_autopilot_keywords_task(self, workflow_id: str, user_id: str, project_id
         return str(record.id)
     except Exception as exc:
         workflow.status = WorkflowStatus.FAILED
-        workflow.error_message = str(exc)[:500]
+        workflow.error_message = f"Workflow step failed ({type(exc).__name__})."
         workflow.save(update_fields=["status", "error_message", "updated_at"])
         task_rec.status = WorkflowStatus.FAILED
-        task_rec.error_message = str(exc)[:500]
+        task_rec.error_message = f"Workflow step failed ({type(exc).__name__})."
         task_rec.save(update_fields=["status", "error_message", "updated_at"])
         notify_workflow_event(
             user=user, project_id=project.id, workflow_id=workflow.id, phase=workflow.phase, status_label="failed"
@@ -146,10 +146,10 @@ def run_autopilot_draft_task(self, workflow_id: str, user_id: str, project_id: s
         return str(article.id)
     except Exception as exc:
         workflow.status = WorkflowStatus.FAILED
-        workflow.error_message = str(exc)[:500]
+        workflow.error_message = f"Workflow step failed ({type(exc).__name__})."
         workflow.save(update_fields=["status", "error_message", "updated_at"])
         task_rec.status = WorkflowStatus.FAILED
-        task_rec.error_message = str(exc)[:500]
+        task_rec.error_message = f"Workflow step failed ({type(exc).__name__})."
         task_rec.save(update_fields=["status", "error_message", "updated_at"])
         notify_workflow_event(
             user=user, project_id=project.id, workflow_id=workflow.id, phase=workflow.phase, status_label="failed"
@@ -167,6 +167,8 @@ def run_autopilot_publish_task(self, workflow_id: str, user_id: str, project_id:
     article = get_article_for_user(user, inp["article_id"])
     target = get_target_for_user(user, inp["target_id"])
 
+    if article.project_id != project.id or target.project_id != project.id:
+        return "aborted"
     log = publish_article_to_target(article=article, target=target, actor=user)
     workflow.status = WorkflowStatus.COMPLETED
     workflow.progress_pct = 100

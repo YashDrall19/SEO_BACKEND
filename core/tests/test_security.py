@@ -120,3 +120,55 @@ def test_audit_log_is_immutable(user_factory):
         log.save()
     with pytest.raises(PermissionDenied):
         log.delete()
+
+
+def test_log_redaction():
+    from core.logging import SensitiveDataFilter
+
+    raw = (
+        'GET /?token=private1&mode=ok\n{"password": "private2 words", "otp_code":"private3"}\n'
+        "Authorization: Bearer private4\nredis://user:private5@localhost\n"
+        "Cookie: rankpilot_session=private6; rankpilot_csrf=private7"
+    )
+    clean = SensitiveDataFilter.redact(raw)
+    assert "private" not in clean
+    assert "mode=ok" in clean
+
+
+def test_public_telemetry_omits_secrets():
+    from analytics.serializers import TelemetryVisitSerializer
+
+    data = dict(visitor_id="visitor", session_key="visit", referrer="https://example.org/path?token=secret")
+    visit = TelemetryVisitSerializer(data={**data, "path": "/pricing?token=secret"})
+    assert visit.is_valid()
+    assert visit.validated_data["referrer"] == "https://example.org"
+    assert visit.validated_data["path"] == "/pricing"
+    assert not TelemetryVisitSerializer(data={**data, "path": "/admin/users"}).is_valid()
+
+
+@pytest.mark.django_db
+def test_background_crawl_requires_owner_and_project(user_factory, project_factory):
+    from seo_audit.models import SiteCrawl
+    from seo_audit.tasks import run_site_crawl_task
+
+    owner = user_factory()
+    other = user_factory(email="other@example.com")
+    project = project_factory(owner)
+    crawl = SiteCrawl.objects.create(project=project, user=owner, root_url=project.domain_url)
+    assert run_site_crawl_task.run(str(crawl.pk), str(other.pk), str(project.pk)) == "unauthorized_user"
+    assert run_site_crawl_task.run(str(crawl.pk), str(owner.pk), None) == "unauthorized_user"
+
+
+def test_redis_transport_settings():
+    from django.core.exceptions import ImproperlyConfigured
+    from config.settings_prod import validate_redis
+
+    for value in (
+        "redis://localhost:6379/0",
+        "redis://:test@cache.internal:6379/0",
+        "rediss://:test@cache.internal:6379/0?ssl_cert_reqs=none",
+        "rediss://:test@cache.internal:6379/0?ssl_cert_reqs=required&ssl_check_hostname=false",
+    ):
+        with pytest.raises(ImproperlyConfigured):
+            validate_redis(value, "REDIS_URL")
+    validate_redis("rediss://:test@cache.internal:6379/0?ssl_cert_reqs=required", "REDIS_URL")

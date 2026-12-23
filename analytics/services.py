@@ -6,6 +6,8 @@ from datetime import timedelta
 from typing import Any
 
 import httpx
+from django.conf import settings
+from core.middleware import client_ip
 from django.db.models import Avg, Count, F, Max, Q, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -79,11 +81,7 @@ def ensure_default_testimonials_seeded() -> None:
 def extract_client_ip(request: Any) -> str | None:
     if request is None:
         return None
-    for header in ("HTTP_CF_CONNECTING_IP", "HTTP_X_FORWARDED_FOR", "HTTP_X_REAL_IP", "REMOTE_ADDR"):
-        raw = request.META.get(header)
-        if raw:
-            return raw.split(",")[0].strip()
-    return None
+    return client_ip(request)
 
 
 def parse_user_agent(ua: str) -> tuple[str, str, str]:
@@ -140,7 +138,7 @@ def resolve_ip_location(request: Any, ip_address: str | None, *, country_hint: s
             city = "Localhost"
         return {"country": country, "region": region, "city": city, "isp": isp}
 
-    if ip_address and not country:
+    if settings.IP_GEOLOCATION_ENABLED and ip_address and not country:
         try:
             with httpx.Client(timeout=1.5) as client:
                 resp = client.get(f"https://ipapi.co/{ip_address}/json/")

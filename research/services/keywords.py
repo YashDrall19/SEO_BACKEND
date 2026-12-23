@@ -82,7 +82,7 @@ def discover_keywords(
         if candidates:
             provider_used = "semrush"
     except ProviderUnavailableError as exc:
-        fallback_errors.append(str(exc))
+        fallback_errors.append(f"Semrush: {exc.default_code}")
 
     # 2. Ubersuggest (disabled stub until API specs/key are provided)
     if not candidates:
@@ -91,7 +91,7 @@ def discover_keywords(
             if candidates:
                 provider_used = "ubersuggest"
         except ProviderDisabledError as exc:
-            fallback_errors.append(str(exc))
+            fallback_errors.append(f"Ubersuggest: {exc.default_code}")
 
     # 3. DataForSEO
     if not candidates:
@@ -100,7 +100,7 @@ def discover_keywords(
             if candidates:
                 provider_used = "dataforseo"
         except ProviderUnavailableError as exc:
-            fallback_errors.append(str(exc))
+            fallback_errors.append(f"DataForSEO: {exc.default_code}")
 
     # 4. Unscored SERP candidates
     if not candidates:
@@ -132,7 +132,7 @@ def discover_keywords(
                     )
             provider_used = "serp_candidates"
         except ProviderUnavailableError as exc:
-            fallback_errors.append(str(exc))
+            fallback_errors.append(f"SERP: {exc.default_code}")
 
     if not candidates:
         raise ProviderUnavailableError(

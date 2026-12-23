@@ -1,7 +1,34 @@
 import pytest
 from django.core.cache import cache
 
-from seo_audit.services import FetchedPage, PlainHTMLFetcher
+from core.security.ssrf import SafeHTTPResponse
+from seo_audit.models import SiteCrawl
+from seo_audit.services import FetchedPage, PlainHTMLFetcher, execute_crawl
+
+
+@pytest.mark.django_db
+def test_preview_and_project_crawl_deduplicate_before_page_limit(monkeypatch):
+    base = "https://example.com"
+    requests = []
+
+    def fetch(method, url, **kwargs):
+        requests.append(url)
+        if url == base + "/":
+            links = '<a href="/?mode=light">Home</a>'
+            links += "".join(f'<a href="/blog?tag={i}">Blog</a>' for i in range(20))
+            links += '<a href="/shop">Shop</a>'
+            return SafeHTTPResponse(200, {}, links.encode(), url)
+        if url == base + "/blog":
+            kwargs["check_redirect"](base + "/shop?sort=asc")
+            pytest.fail("Followed a query redirect")
+        return SafeHTTPResponse(200, {}, b"<title>Shop</title>", url)
+
+    monkeypatch.setattr("seo_audit.services.ssrf_safe_request", fetch)
+    monkeypatch.setattr("seo_audit.services._check_robots_and_sitemap", lambda *a, **kw: ({}, {}))
+    crawl = SiteCrawl.objects.create(root_url=base + "?ref=ad")
+    execute_crawl(crawl, max_pages=3)
+    assert requests == [base + "/", base + "/blog", base + "/shop"]
+    assert crawl.pages_crawled == crawl.pages.count() == 2
 
 
 @pytest.mark.django_db

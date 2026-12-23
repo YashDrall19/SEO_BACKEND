@@ -1,6 +1,9 @@
+from urllib.parse import urlsplit
+
 from rest_framework import serializers
 
 from analytics.models import Enquiry, Testimonial, VisitorSession
+from seo_audit.scope import REPORT_VERSION, page_exclusion
 
 
 class TestimonialSerializer(serializers.ModelSerializer):
@@ -31,12 +34,54 @@ class PublicEnquiryCreateSerializer(serializers.Serializer):
     designation = serializers.CharField(max_length=150, required=False, default="", allow_blank=True)
     industry = serializers.CharField(max_length=150, required=False, default="", allow_blank=True)
     sub_industry = serializers.CharField(max_length=150, required=False, default="", allow_blank=True)
-    message = serializers.CharField(required=False, default="", allow_blank=True)
+    message = serializers.CharField(max_length=5000, required=False, default="", allow_blank=True)
     source = serializers.CharField(max_length=40, required=False, default="audit_form")
     location = serializers.CharField(max_length=180, required=False, default="", allow_blank=True)
 
+    def validate_website(self, value):
+        if value:
+            url = urlsplit(value)
+            if url.scheme not in {"http", "https"} or url.username is not None:
+                raise serializers.ValidationError("Enter a public website URL without credentials.")
+        return value
+
+    def validate(self, attrs):
+        if attrs["source"] == "audit_form" and not attrs["website"].lower().startswith(("https://", "http://")):
+            raise serializers.ValidationError({"website": "Enter an HTTP or HTTPS website URL."})
+        return attrs
+
+
+class EnquiryAuditSummarySerializer(serializers.Serializer):
+    pages_crawled = serializers.SerializerMethodField()
+    progress = serializers.SerializerMethodField()
+
+    def get_pages_crawled(self, obj):
+        if not obj.crawl_id:
+            return 0
+        crawl = obj.crawl
+        if crawl.summary.get("report_version") == REPORT_VERSION:
+            return crawl.pages_crawled
+        # Old reports can retain raw observations until their summaries are rebuilt.
+        pages = crawl.pages.only("url", "canonical_url", "http_status", "noindex")
+        return sum(not page_exclusion(page) for page in pages.iterator())
+
+    def get_progress(self, obj):
+        if not obj.crawl_id or obj.status != "running":
+            return None
+        return obj.crawl.summary.get("progress")
+
+    id = serializers.UUIDField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    overall_score = serializers.IntegerField(allow_null=True, read_only=True)
+    technical_score = serializers.IntegerField(allow_null=True, read_only=True)
+    onpage_score = serializers.IntegerField(allow_null=True, read_only=True)
+    performance_score = serializers.IntegerField(allow_null=True, read_only=True)
+    error_message = serializers.CharField(read_only=True)
+
 
 class AdminEnquirySerializer(serializers.ModelSerializer):
+    audit_report = EnquiryAuditSummarySerializer(read_only=True)
+
     class Meta:
         model = Enquiry
         fields = (
@@ -56,13 +101,33 @@ class AdminEnquirySerializer(serializers.ModelSerializer):
             "admin_notes",
             "ip_address",
             "location",
+            "audit_report",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "ip_address", "created_at", "updated_at")
+        read_only_fields = ("id", "ip_address", "audit_report", "created_at", "updated_at")
 
 
-class TelemetryVisitSerializer(serializers.Serializer):
+class TelemetrySerializer(serializers.Serializer):
+    def validate_path(self, value):
+        path = value.partition("?")[0].partition("#")[0]
+        if not path.startswith("/") or path.split("/")[1].lower() in {
+            "admin", "dashboard", "login", "verify-email", "reset-password",
+        }:
+            raise serializers.ValidationError("Expected a public page path.")
+        return path
+
+
+class TelemetryVisitSerializer(TelemetrySerializer):
+    def validate_referrer(self, value):
+        try:
+            origin = urlsplit(value)
+            if origin.scheme in {"http", "https"} and origin.hostname and origin.username is None:
+                return f"{origin.scheme}://{origin.netloc}"
+        except ValueError:
+            pass
+        return ""
+
     visitor_id = serializers.CharField(max_length=64)
     session_key = serializers.CharField(max_length=64)
     path = serializers.CharField(max_length=500)
@@ -73,7 +138,7 @@ class TelemetryVisitSerializer(serializers.Serializer):
     city = serializers.CharField(max_length=100, required=False, default="", allow_blank=True)
 
 
-class TelemetryHeartbeatSerializer(serializers.Serializer):
+class TelemetryHeartbeatSerializer(TelemetrySerializer):
     session_key = serializers.CharField(max_length=64)
     path = serializers.CharField(max_length=500, required=False, default="")
     elapsed_seconds = serializers.IntegerField(min_value=1, max_value=3600)

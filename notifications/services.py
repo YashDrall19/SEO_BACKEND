@@ -5,8 +5,10 @@ from __future__ import annotations
 from uuid import UUID
 
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 
+from core.security.encryption import encrypt_secret
 from notifications.models import Notification, NotificationChannel, NotificationStatus
 from notifications.tasks import send_notification_email_task
 
@@ -26,12 +28,12 @@ def _create_and_dispatch(
         channel=channel,
         event_type=event_type,
         subject=subject,
-        body=body,
+        body=encrypt_secret(body) if event_type.startswith("auth.") else body,
         status=NotificationStatus.SENT if channel == NotificationChannel.IN_APP else NotificationStatus.PENDING,
         sent_at=timezone.now() if channel == NotificationChannel.IN_APP else None,
     )
     if channel == NotificationChannel.EMAIL:
-        send_notification_email_task.delay(str(notification.id), user.email)
+        transaction.on_commit(lambda: send_notification_email_task.delay(str(notification.id)))
     return notification
 
 

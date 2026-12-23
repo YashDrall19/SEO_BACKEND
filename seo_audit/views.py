@@ -1,14 +1,25 @@
 from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsVerifiedActiveUser
+from accounts.permissions import IsAdminRole, IsSuperAdminRole, IsVerifiedActiveUser
+from analytics.models import Enquiry
 from projects.selectors import get_active_project_for_user
-from seo_audit.models import SiteCrawl
-from seo_audit.serializers import CrawlTriggerSerializer, PublicAuditSerializer, SiteCrawlSerializer
+from playwright.sync_api import Error as BrowserError
+from seo_audit.browser import render_pdf
+from seo_audit.report_details import saved_document
+from seo_audit.enquiry_audit import enqueue_enquiry_audit
+from seo_audit.models import EnquiryAuditReport, SiteCrawl
+from seo_audit.serializers import (
+    CrawlTriggerSerializer,
+    EnquiryAuditReportSerializer,
+    PublicAuditSerializer,
+    SiteCrawlSerializer,
+)
 from seo_audit.services import create_crawl_job, execute_crawl
 from seo_audit.tasks import run_site_crawl_task
 
@@ -92,3 +103,51 @@ class PublicSEOAuditView(APIView):
         execute_crawl(crawl, max_pages=3)
         crawl.refresh_from_db()
         return Response(SiteCrawlSerializer(crawl).data)
+
+
+class AdminEnquiryAuditReportView(APIView):
+    permission_classes = [IsAdminRole]
+
+    detailed = False
+    pdf = False
+
+    def get_permissions(self):
+        return [IsSuperAdminRole()] if self.detailed else super().get_permissions()
+
+    @extend_schema(responses={200: dict})
+    def get(self, request, enquiry_id):
+        report = get_object_or_404(
+            EnquiryAuditReport.objects.select_related("crawl"), enquiry_id=enquiry_id
+        )
+        if report.status != "completed":
+            return Response({"detail": "The audit is not complete."}, status=409)
+        document = saved_document(report, detailed=self.detailed)
+        if not document:
+            return Response({"detail": "Re-run this audit to collect page data."}, status=409)
+
+        if self.pdf:
+            try:
+                content = render_pdf(document)
+            except BrowserError:
+                return Response({"detail": "PDF rendering unavailable. Check the Chromium installation."}, status=503)
+            variant = "detailed" if self.detailed else "summary"
+            response = HttpResponse(content, content_type="application/pdf")
+            response["Content-Disposition"] = f'attachment; filename="rankpilot-{variant}-{enquiry_id}.pdf"'
+        else:
+            data = {} if self.detailed else EnquiryAuditReportSerializer(report).data
+            response = Response({**data, "report_html": document})
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+
+class AdminEnquiryAuditRunView(APIView):
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(request=None, responses={202: EnquiryAuditReportSerializer})
+    def post(self, request, enquiry_id):
+        enquiry = get_object_or_404(Enquiry, id=enquiry_id)
+        if not enquiry.website:
+            return Response({"detail": "Enquiry does not include a website URL."}, status=status.HTTP_400_BAD_REQUEST)
+        report = enqueue_enquiry_audit(enquiry)
+        report.refresh_from_db()
+        return Response(EnquiryAuditReportSerializer(report).data, status=status.HTTP_202_ACCEPTED)

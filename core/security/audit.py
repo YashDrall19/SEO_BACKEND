@@ -5,11 +5,15 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
+from core.middleware import client_ip
 from core.models import AuditLog
 
 SENSITIVE_KEYS = frozenset(
     {
         "password",
+        "otp",
+        "refresh",
+        "access",
         "password_hash",
         "token",
         "access_token",
@@ -46,10 +50,7 @@ def sanitize_audit_metadata(data: Any) -> Any:
 def _extract_client_ip(request: Any) -> str | None:
     if request is None:
         return None
-    xff = request.META.get("HTTP_X_FORWARDED_FOR")
-    if xff:
-        return xff.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR")
+    return client_ip(request)
 
 
 def record_audit_event(

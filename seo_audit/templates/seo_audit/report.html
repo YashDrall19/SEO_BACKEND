@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>RankPilot | {% if detailed %}Detailed audit{% else %}Audit summary{% endif %}</title>
+<style>
+*{box-sizing:border-box} body{margin:0;color:#292522;background:white;font:14px/1.48 Arial,sans-serif;overflow-wrap:anywhere}
+main{max-width:1000px;margin:auto;padding:32px} h1,h2,h3,p{margin:0} h1{font-size:26px;line-height:1.15;letter-spacing:-.7px;margin:18px 0 6px}
+h2{font-size:18px;line-height:1.25;letter-spacing:-.4px;margin:24px 0 9px} h3{font-size:15px}
+header{border-top:4px solid #ea610f;padding-top:14px}.brand,.line{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.brand{font-size:16px;font-weight:800;letter-spacing:-.4px}.brand span{color:#a83e00}.tag,th,.label{font-size:11px;font-weight:bold;color:#835434;text-transform:uppercase;letter-spacing:1px}
+.tag{padding:5px 9px;border-radius:4px;background:#fff1e5;color:#943700}.muted,small{color:#625c55}small{font-size:12px;display:block}
+.cards,.pair{display:grid;gap:10px;grid-template-columns:repeat(4,1fr);margin:16px 0 10px}.pair{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+.card{border:1px solid #e8e1da;border-radius:9px;padding:13px;min-width:0}.score{font-size:27px;line-height:1.1;font-weight:bold;margin-top:5px}
+.cards .card:first-child{background:#2c211c;border-color:#2c211c;color:white}.cards .card:first-child small{color:#ffbe90}
+.line{border-top:1px solid #eee8e2;margin-top:5px;padding-top:5px}.good{color:#116644}.warn{color:#a13904}
+.strip{background:#fff5ea;border-left:3px solid #e4651d;padding:10px 13px;margin:12px 0}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}th,td{padding:8px;text-align:left;border-bottom:1px solid #e9e4df;vertical-align:top}th{background:#f7f5f2;color:#5b514b}
+tr:nth-child(even) td{background:#fcfbfa}thead{display:table-header-group}
+.box{margin:18px 0 0;border-top:2px solid #40342e;padding-top:10px}.box h3{margin:4px 0 8px}.box p{margin:4px 0}
+.issue{border-top:1px solid #e2ddd8;padding:9px 0}.issue b{color:#8e3707}.issue small{margin:3px 0}
+.action{border-bottom:1px solid #eee8e2;padding:8px 0}.action p{margin-top:2px}
+@media screen and (max-width:620px){main{padding:14px}body{font-size:13px}.cards{grid-template-columns:1fr 1fr}.pair{grid-template-columns:1fr}table{font-size:11px}th,td{padding:5px}th{font-size:9px;letter-spacing:0}.line{flex-wrap:wrap}h1{font-size:22px}}
+@media print{
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-size:10pt}main{padding:0}h1{font-size:20pt}h2{font-size:14pt;margin-top:15pt}h3{font-size:11pt}
+h1,h2,h3,.label,.lead{break-after:avoid}tr,.issue,.action,.card,.pair,.strip,.cards{break-inside:avoid}
+.card{padding:9px}.line{padding-top:3px;margin-top:3px}small{font-size:9pt}table{font-size:9pt}th,td{padding:6px}
+.next{break-before:page;margin-top:0}.box{margin-top:12pt}p{orphans:2;widows:2}
+}
+</style>
+</head>
+<body><main>
+<header>
+  <div class="brand"><div>Rank<span>Pilot</span></div><div class="tag">{% if detailed %}Superadmin only · Detailed audit{% else %}Audit summary{% endif %}</div></div>
+  <h1>Website SEO Audit</h1>
+  <strong>{{ summary.target_url }}</strong>
+  <p class="muted">{{ crawl.created_at|date:"d M Y, H:i" }} UTC &nbsp;·&nbsp; {{ row_count }} URLs reported &nbsp;·&nbsp; {{ scored }} HTML pages scored &nbsp;·&nbsp; {{ crawl.summary.coverage|capfirst }} coverage</p>
+</header>
+{% if crawl.summary.limitations %}<div class="strip">Coverage limited by {{ crawl.summary.limitations|join:", " }}.</div>{% endif %}
+<div class="cards">{% for name,score in scores %}<div class="card"><small>{{ name }}</small><div class="score">{% if score == None %}N/A{% else %}{{ score }}<span style="font-size:13px;font-weight:400"> / 100</span>{% endif %}</div></div>{% endfor %}</div>
+<small>Overall score = 35% technical SEO + 35% on-page SEO + 30% Server &amp; HTML Health. Device checks are separate. HTML fetch time includes downloading the response. This audit does not measure Core Web Vitals (LCP, INP or CLS).</small>
+{% if not scored %}<div class="strip">No eligible HTML pages. Scores and layout results are unavailable.</div>{% endif %}
+<h2>Mobile and desktop</h2>
+{% if summary.device_check_date %}<small>Layout measurements collected separately on {{ summary.device_check_date }} UTC.</small>{% endif %}
+<div class="pair">{% for d in devices %}<div class="card">
+  <div class="line" style="border:0;margin:0;padding:0"><h3>{{ d.name }}</h3><small>{{ d.width }} × {{ d.height }} px</small></div>
+  {% if d.tested %}
+  <p class="{% if d.clear == d.tested %}good{% else %}warn{% endif %}"><strong>{{ d.clear }} of {{ d.tested }}</strong> pages clear of measured flags</p>
+  <div class="line">Template flags only <strong>{{ d.template_only }}</strong></div>
+  <div class="line">Blank or JS-dependent <strong>{{ d.blank }}</strong></div>
+  <div class="line">Width or overflow issues <strong>{{ d.overflow }}</strong></div>
+  <div class="line">Text below 12 px <strong>{{ d.small_text }}</strong></div>
+  <div class="line">Controls below 24 px <strong>{{ d.targets }}</strong></div>
+  <div class="line">Controls to check for labels <strong>{{ d.unnamed }}</strong></div>
+  <div class="line">Oversized media or tables <strong>{{ d.media }}</strong></div>
+  {% if d.skipped %}<small class="warn">{{ d.skipped }} pages had incomplete styles.</small>{% endif %}
+  {% else %}<p class="muted">No saved layout measurements.</p>{% endif %}
+</div>{% endfor %}</div>
+<small>Counts show eligible pages. Shared template issues are grouped separately. Inline links in running text are exempt from the size check on new measurements. Chromium tests static HTML and available same-site styles. JavaScript, third-party assets and live user performance are outside this check.</small>
+{% if incomplete %}<div class="strip">Some device checks are unavailable. Re-run the audit with Chromium enabled to collect them.</div>{% endif %}
+{% if legacy %}<small class="warn">Older layout samples contain limited examples and no inline-link context. A fresh crawl applies all layout checks.</small>{% endif %}
+{% if templates %}
+<h2>Site-wide template issues</h2>
+<p>{{ templates|length }} recurring findings. Each appeared on over 80% of eligible measured pages for at least one device. Each is counted once across the site.</p>
+{% for issue in templates %}
+<div class="issue"><b>{{ issue.label }}</b> · {% for name,count in issue.counts.items %}{{ name }} {{ count }} pages {% endfor %}
+{% if detailed %}<small>{{ issue.evidence.0 }}</small>{% endif %}
+<p>{{ issue.fix }}</p></div>
+{% endfor %}{% endif %}
+<h2>Search visibility and server checks</h2>
+<div class="pair">
+  <div class="card"><h3>Technical</h3>
+    <div class="line">HTTPS <strong>{{ tech.https|yesno:"Yes,No" }}</strong></div>
+    <div class="line">Robots file / sitemap <strong>{{ tech.robots_txt|yesno:"Yes,No" }} / {{ tech.sitemap_xml|yesno:"Yes,No" }}</strong></div>
+    <div class="line">Failed URLs <strong>{{ tech.broken_pages_count }}</strong></div>
+    <div class="line">Missing canonical / viewport <strong>{{ tech.missing_canonicals_count }} / {{ tech.missing_viewport_count }}</strong></div>
+    <div class="line">Structured data found <strong>{{ tech.schema_detected|yesno:"Yes,No" }}</strong></div>
+  </div>
+  <div class="card"><h3>Content and HTML</h3>
+    <div class="line">Missing titles / descriptions <strong>{{ onpage.missing_titles_count }} / {{ onpage.missing_meta_descriptions_count }}</strong></div>
+    <div class="line">Long titles / descriptions <strong>{{ onpage.long_titles_count }} / {{ onpage.long_meta_descriptions_count }}</strong></div>
+    <div class="line">Missing H1 / short content pages <strong>{{ onpage.missing_h1_count }} / {{ onpage.thin_content_pages_count }}</strong></div>
+    <div class="line">Missing or empty alt text <strong>{{ onpage.images_missing_alt }} of {{ onpage.images_total }}</strong></div>
+    <div class="line">Avg. HTML fetch / size <strong>{{ perf.avg_response_time_ms }} ms / {{ perf.avg_page_size_kb }} KB</strong></div>
+  </div>
+</div>
+<small>The short-content check skips recognized games, exercises and interactive tools. Heading checks still apply.</small>
+<div class="strip"><strong>{{ total }} page findings across {{ affected }} URLs · {{ templates|length }} shared findings</strong><br>{{ high }} high priority &nbsp;·&nbsp; {{ medium }} medium priority &nbsp;·&nbsp; {{ review }} for review</div>
+<h2 class="next">Recommended actions</h2>
+{% for a in actions %}{% if detailed or forloop.counter <= 3 %}<div class="action"><span class="label">{{ a.pillar }} · {{ a.priority }}</span><p><strong>{{ a.issue }}</strong></p><p>{{ a.recommendation }}</p></div>{% endif %}{% empty %}<p>No site-wide recommendations triggered by these checks.</p>{% endfor %}
+{% if detailed %}
+<h2>Site observations</h2>
+{% if audit.landing_url %}<p><strong>Landing URL</strong> &nbsp; {{ audit.landing_url }}</p>{% endif %}
+<p>{{ tech.sitemap_urls }} sitemap entries · {{ crawl.summary.non_html }} non-HTML responses</p>
+{% for url in crawl.sitemap_data.files %}<small>{{ url }}</small>{% endfor %}
+<p>Average of {{ perf.avg_external_scripts }} external scripts and {{ perf.avg_stylesheets }} stylesheets per eligible HTML page.</p>
+{% if tech.security_headers %}<p>First eligible HTML response &nbsp;·&nbsp; HSTS {{ tech.security_headers.hsts|yesno:"detected,absent" }} &nbsp;·&nbsp; CSP {{ tech.security_headers.csp|yesno:"detected,absent" }} &nbsp;·&nbsp; Compression {{ perf.compression_enabled|yesno:"detected,absent" }}</p>
+<p>X-Content-Type-Options {{ tech.security_headers.x_content_type_options|yesno:"detected,absent" }} &nbsp;·&nbsp; X-Frame-Options {{ tech.security_headers.x_frame_options|yesno:"detected,absent" }}</p>{% else %}<p>Eligible response headers unavailable.</p>{% endif %}
+{% if audit.redirects %}<h3>Redirects</h3>{% for src,dest in audit.redirects.items %}<p>{{ src }} → {{ dest }}</p>{% endfor %}{% endif %}
+{% if findings %}<h3>Crawl notes</h3>{% for f in findings %}<p>{{ f.url }} · {{ f.issue }}</p>{% endfor %}{% endif %}
+{% endif %}
+<h2>URL overview{% if not detailed and row_count > 10 %} · Up to 10 scored or failed URLs{% endif %}</h2>
+<table><thead><tr><th style="width:48%">URL</th><th>HTTP</th><th>Time</th><th>Words</th><th>Issues</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td>{{ forloop.counter }}. {{ row.page.url }}</td><td>{{ row.page.http_status|default:"Failed" }}</td><td>{% if row.page.http_status %}{{ row.page.response_time_ms }} ms{% else %}—{% endif %}</td><td>{% if row.ok %}{{ row.page.word_count }}{% else %}—{% endif %}</td><td><strong>{{ row.issues|length }}</strong></td></tr>{% endfor %}</tbody></table>
+{% if detailed %}
+<h2 class="next">Findings by URL</h2>
+<p>Each table entry is expanded below. Each device check counts once per affected URL. Examples identify up to three affected elements. Review flags require context.</p>
+{% for row in rows %}{% with p=row.page %}
+<section class="box">
+  <div class="lead"><span class="label">URL {{ forloop.counter }} / {{ row_count }} &nbsp;·&nbsp; {{ row.issues|length }} issues</span><h3>{{ p.url }}</h3></div>
+  {% if row.ok %}
+  <p class="good"><strong>Strengths</strong> &nbsp; {{ row.strengths|join:" · "|default:"No positive checks recorded" }}</p>
+  <p><strong>Title</strong> &nbsp; {{ p.title|default:"Missing" }} ({{ p.title|length }} characters)</p>
+  <p><strong>Description</strong> &nbsp; {{ p.meta_description|default:"Missing" }} ({{ p.meta_description|length }} characters)</p>
+  <p><strong>Canonical</strong> &nbsp; {{ p.canonical_url|default:"Missing" }} &nbsp;·&nbsp; {{ p.noindex|yesno:"Noindex,No noindex directive detected" }}</p>
+  <p><strong>H1</strong> &nbsp; {{ p.headings.h1|join:" · "|default:"Missing" }}</p>
+  {% if p.headings.h2 %}<p><strong>H2</strong> &nbsp; {{ p.headings.h2|join:" · " }}</p>{% endif %}
+  {% if p.headings.h3 %}<p><strong>H3</strong> &nbsp; {{ p.headings.h3|join:" · " }}</p>{% endif %}
+  <p><strong>Structured data</strong> &nbsp; {{ p.schema_types|join:", "|default:"No JSON-LD type detected" }}</p>
+  <p>{{ p.word_count }} words · {{ p.images_total }} images · {{ p.images_missing_alt }} missing or empty alt texts · {{ p.scripts_count }} external scripts · {{ p.stylesheets_count }} stylesheets · {{ p.page_size_bytes|filesizeformat }} HTML · {{ p.response_time_ms }} ms</p>
+  {% if p.device_checks.styles_skipped %}<small class="warn">{{ p.device_checks.styles_skipped }} stylesheet(s) unavailable. Confirm layout findings in a live browser.</small>{% endif %}
+  <div class="pair">{% for d in row.devices %}<div class="card"><h3>{{ d.name }} · {{ d.issues|length }} local flags{% if d.grouped %} · {{ d.grouped }} shared{% endif %}</h3>
+    <p>{{ d.layoutWidth }} px layout · {{ d.contentWidth }} px content · {{ d.height }} px height</p>
+    <small>{{ d.textBlocks }} text elements · {{ d.controls }} controls · {{ d.media }} media or tables</small>
+    <small class="good">{{ d.strengths|join:" · "|default:"No additional positive observations" }}</small>
+  </div>{% empty %}<small>Device measurements unavailable.</small>{% endfor %}</div>
+  {% else %}<p>HTTP {{ p.http_status|default:"request failed" }}. Page content and layout could not be assessed.</p>{% endif %}
+  {% for issue in row.issues %}
+  <div class="issue"><span class="label">{{ issue.source }} · {{ issue.level }}</span>
+    <p><b>{{ issue.label }}</b></p>
+    {% for example in issue.evidence %}<small>{{ example }}</small>{% endfor %}
+    <p>{{ issue.impact }}</p><p><strong>Next step</strong> &nbsp; {{ issue.fix }}</p>
+  </div>{% empty %}<p class="good">No page-specific issues triggered by the checks performed.</p>{% endfor %}
+</section>
+{% endwith %}{% endfor %}
+{% endif %}
+</main></body></html>

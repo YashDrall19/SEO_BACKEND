@@ -347,6 +347,6 @@ def publish_article_to_target(
             destination_kind=target.kind,
             status="failed",
             content_hash_snapshot=content_hash,
-            error_message=str(exc)[:500],
+            error_message=f"Publication failed ({type(exc).__name__}).",
         )
         raise

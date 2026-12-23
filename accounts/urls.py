@@ -1,5 +1,6 @@
 from django.urls import path
 
+from accounts.browser import BrowserSessionView
 from accounts.views import (
     AccountDeactivateView,
     AdminUserActivationView,
@@ -28,6 +29,7 @@ from accounts.views import (
 app_name = "accounts"
 
 urlpatterns = [
+    path("auth/browser/", BrowserSessionView.as_view(), name="browser-session"),
     path("auth/register/", RegisterView.as_view(), name="register"),
     path("auth/login/", LoginView.as_view(), name="login"),
     path("auth/logout/", LogoutView.as_view(), name="logout"),

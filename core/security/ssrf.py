@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
@@ -122,7 +123,7 @@ def _resolve_host_ips(hostname: str, port: int) -> tuple[str, ...]:
     for ip_str in ips:
         if is_forbidden_ip(ip_str):
             raise SSRFProtectionError(
-                f"Outbound connection to non-public IP address '{ip_str}' is blocked."
+                "Outbound connection to a non-public IP address is blocked."
             )
 
     return tuple(ips)
@@ -195,6 +196,7 @@ def ssrf_safe_request(
     allow_http: bool = False,
     allow_redirects: bool = False,
     max_redirects: int = 3,
+    check_redirect: Callable[[str], None] | None = None,
     timeout: float | None = None,
     max_bytes: int | None = None,
     headers: dict[str, str] | None = None,
@@ -227,6 +229,7 @@ def ssrf_safe_request(
             "timeout": timeout_val,
             "follow_redirects": False,
             "verify": True,
+            "trust_env": False,
         }
 
         def _execute(client: httpx.Client) -> SafeHTTPResponse | str:
@@ -274,6 +277,8 @@ def ssrf_safe_request(
             if redirects_remaining <= 0:
                 raise SSRFProtectionError("Too many HTTP redirects.")
             redirects_remaining -= 1
+            if check_redirect:
+                check_redirect(result)
             current_url = result
             continue
 

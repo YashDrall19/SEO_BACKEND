@@ -1,7 +1,9 @@
+from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
 
 from accounts.permissions import IsAdminRole, IsVerifiedActiveUser
 from analytics.models import Enquiry, Testimonial
@@ -111,7 +113,9 @@ class PublicEnquiryCreateView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
 
-    @extend_schema(auth=[], request=PublicEnquiryCreateSerializer, responses={201: AdminEnquirySerializer})
+    throttle_scope = "audit_enquiry"
+
+    @extend_schema(auth=[], request=PublicEnquiryCreateSerializer, responses={201: dict})
     def post(self, request):
         serializer = PublicEnquiryCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -120,12 +124,25 @@ class PublicEnquiryCreateView(APIView):
         location_str = serializer.validated_data.get("location") or ", ".join(
             p for p in (geo.get("city"), geo.get("country")) if p
         )
-        enquiry = Enquiry.objects.create(
-            **{k: v for k, v in serializer.validated_data.items() if k != "location"},
-            ip_address=ip,
-            location=location_str[:180],
-        )
+        with transaction.atomic():
+            enquiry = Enquiry.objects.create(
+                **{k: v for k, v in serializer.validated_data.items() if k != "location"},
+                ip_address=ip,
+                location=location_str[:180],
+            )
+            if enquiry.source == "audit_form" and enquiry.website:
+                from seo_audit.enquiry_audit import enqueue_enquiry_audit
+
+                enqueue_enquiry_audit(enquiry)
         return Response({"ok": True, "id": str(enquiry.id)}, status=status.HTTP_201_CREATED)
+
+
+class AdminEnquiryCountView(APIView):
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(responses={200: dict})
+    def get(self, request):
+        return Response({"count": Enquiry.objects.filter(status="new").count()})
 
 
 class AdminEnquiryListView(generics.ListAPIView):
@@ -137,19 +154,23 @@ class AdminEnquiryListView(generics.ListAPIView):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Enquiry.objects.none()
-        return Enquiry.objects.all()
+        return Enquiry.objects.select_related("audit_report", "audit_report__crawl").defer(
+            "audit_report__report_json", "audit_report__report_html"
+        )
 
 
 class AdminEnquiryDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAdminRole]
     serializer_class = AdminEnquirySerializer
-    queryset = Enquiry.objects.all()
+    queryset = Enquiry.objects.select_related("audit_report").all()
     lookup_url_kwarg = "enquiry_id"
 
 
 class PublicTelemetryVisitView(APIView):
+    authentication_classes = []
     permission_classes = [permissions.AllowAny]
-    throttle_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "telemetry"
 
     @extend_schema(auth=[], request=TelemetryVisitSerializer, responses={201: dict})
     def post(self, request):
@@ -165,7 +186,8 @@ class PublicTelemetryVisitView(APIView):
 class PublicTelemetryHeartbeatView(APIView):
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
-    throttle_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "telemetry"
 
     @extend_schema(auth=[], request=TelemetryHeartbeatSerializer, responses={200: dict})
     def post(self, request):

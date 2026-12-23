@@ -10,7 +10,7 @@ User = get_user_model()
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=30)
 def verify_backlink_task(self, backlink_id: str, user_id: str, project_id: str) -> bool:
-    user = User.objects.filter(id=user_id, is_active=True).first()
+    user = User.objects.filter(id=user_id, is_active=True, deleted_at=None, is_email_verified=True).first()
     if not user:
         return False
     project = get_project_for_user(user, project_id, require_write=True)
@@ -23,7 +23,7 @@ def verify_backlink_task(self, backlink_id: str, user_id: str, project_id: str) 
 
 @shared_task(bind=True, max_retries=2, default_retry_delay=30)
 def sync_gsc_report_task(self, user_id: str, project_id: str, start_date: str, end_date: str) -> int:
-    user = User.objects.filter(id=user_id, is_active=True).first()
+    user = User.objects.filter(id=user_id, is_active=True, deleted_at=None, is_email_verified=True).first()
     if not user:
         return 0
     project = get_project_for_user(user, project_id)
