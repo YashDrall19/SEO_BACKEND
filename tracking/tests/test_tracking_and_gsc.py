@@ -33,7 +33,10 @@ def test_gsc_oauth_state_single_use_and_encrypted_tokens_and_backlink_ssrf(
     assert conn_resp.status_code == 200
     state = conn_resp.data["authorization_url"].split("state=")[1]
 
-    cb = api_client.get(f"/api/v1/tracking/search-console/callback/?state={state}&code=authcode123")
+    wrong_browser = api_client.get(f"/api/v1/tracking/search-console/callback/?state={state}&code=authcode123")
+    assert wrong_browser.status_code == 400
+    assert not GoogleConnection.objects.exists()
+    cb = alice_client.get(f"/api/v1/tracking/search-console/callback/?state={state}&code=authcode123")
     assert cb.status_code == 200
     assert "ya29.secret-access" not in str(cb.data)
 
@@ -43,7 +46,7 @@ def test_gsc_oauth_state_single_use_and_encrypted_tokens_and_backlink_ssrf(
     assert conn.get_refresh_token() == "1//secret-refresh"
 
     # Replaying OAuth state fails
-    replay = api_client.get(f"/api/v1/tracking/search-console/callback/?state={state}&code=authcode123")
+    replay = alice_client.get(f"/api/v1/tracking/search-console/callback/?state={state}&code=authcode123")
     assert replay.status_code == 400
 
     # Backlink SSRF blocked with 400

@@ -1,20 +1,22 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
+from django.http import HttpResponseRedirect
 from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsVerifiedActiveUser
+from accounts.permissions import IsAdminRole, IsVerifiedActiveUser
 from articles.services import get_article_for_user
 from core.security.ssrf import validate_public_url
 from projects.selectors import get_active_project_for_user
 from tracking.models import Backlink, GoogleConnection, RankCheck
 from tracking.serializers import (
     BacklinkSerializer,
+    GoogleConnectionStatusSerializer,
     GSCConnectSerializer,
     GSCReportSerializer,
-    GoogleConnectionStatusSerializer,
     RankCheckSerializer,
 )
 from tracking.services import (
@@ -36,7 +38,15 @@ class GSCConnectView(APIView):
         project = get_active_project_for_user(
             request.user, explicit_project_id=serializer.validated_data.get("project_id"), require_write=True
         )
-        auth_url = initiate_gsc_oauth(user=request.user, project=project)
+        for_audits = serializer.validated_data["enquiry_audits"]
+        if for_audits and (
+            not IsAdminRole().has_permission(request, self)
+            or project.owner_id != request.user.pk or not project.domain_url
+        ):
+            raise exceptions.PermissionDenied()
+        auth_url = initiate_gsc_oauth(
+            user=request.user, project=project, session=request.session, for_audits=for_audits
+        )
         return Response({"authorization_url": auth_url})
 
 
@@ -50,6 +60,11 @@ class GSCCallbackView(APIView):
         if not state or not code:
             return Response({"detail": "Missing state or code."}, status=status.HTTP_400_BAD_REQUEST)
         conn = complete_gsc_oauth(state=state, code=code, request=request)
+        if request.headers.get("Sec-Fetch-Mode") == "navigate":
+            destination = "/admin/enquiries" if conn.enquiry_audits else "/dashboard"
+            response = HttpResponseRedirect(settings.APP_URL.rstrip("/") + destination)
+            response["Referrer-Policy"] = "no-referrer"
+            return response
         return Response(GoogleConnectionStatusSerializer(conn).data)
 
 
@@ -59,17 +74,21 @@ class GSCStatusView(APIView):
     @extend_schema(responses={200: dict})
     def get(self, request):
         project = get_active_project_for_user(request.user, explicit_project_id=request.query_params.get("project_id"))
-        conn = GoogleConnection.objects.filter(project=project).first()
+        conn = GoogleConnection.objects.filter(project=project, enquiry_audits=False).first()
         if not conn:
             return Response({"connected": False})
-        return Response({"connected": True, "connection": GoogleConnectionStatusSerializer(conn).data})
+        return Response({
+            "connected": True,
+            "connected_by_me": conn.user_id == request.user.pk,
+            "connection": GoogleConnectionStatusSerializer(conn).data,
+        })
 
     @extend_schema(responses={204: None})
     def delete(self, request):
         project = get_active_project_for_user(
             request.user, explicit_project_id=request.query_params.get("project_id"), require_write=True
         )
-        GoogleConnection.objects.filter(project=project).delete()
+        GoogleConnection.objects.filter(project=project).filter(Q(enquiry_audits=False) | Q(user=request.user)).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

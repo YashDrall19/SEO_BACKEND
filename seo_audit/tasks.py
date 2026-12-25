@@ -27,9 +27,9 @@ def run_site_crawl_task(self, crawl_id: str, user_id: str | None = None, project
     return crawl.status
 
 
-@shared_task(bind=True, max_retries=2, default_retry_delay=30)
-def run_enquiry_audit_task(self, report_id: str) -> str:
+@shared_task(bind=True, ignore_result=True)
+def run_enquiry_audit_task(self, report_id: str) -> None:
     from seo_audit.enquiry_audit import execute_enquiry_audit
 
-    report = execute_enquiry_audit(report_id)
-    return report.status if report else "missing"
+    delivery = self.request.delivery_info or {}
+    execute_enquiry_audit(report_id, redelivered=bool(delivery.get("redelivered")))

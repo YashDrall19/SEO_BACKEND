@@ -340,9 +340,6 @@ STRIPE_PRICE_ID_PRO = env("STRIPE_PRICE_ID_PRO", default="")
 STRIPE_PRICE_ID_AGENCY = env("STRIPE_PRICE_ID_AGENCY", default="")
 
 MAX_CRAWLS_PER_HOUR = env.int("MAX_CRAWLS_PER_HOUR", default=5)
-ENQUIRY_CRAWL_MAX_PAGES = env.int("ENQUIRY_CRAWL_MAX_PAGES", default=5000)
-ENQUIRY_CRAWL_MAX_SECONDS = env.int("ENQUIRY_CRAWL_MAX_SECONDS", default=7200)
-ENQUIRY_CRAWL_DELAY = env.float("ENQUIRY_CRAWL_DELAY", default=0.5)
 MAX_CRAWL_PAGES = env.int("MAX_CRAWL_PAGES", default=12)
 OUTBOUND_HTTP_TIMEOUT_SECONDS = env.int("OUTBOUND_HTTP_TIMEOUT_SECONDS", default=15)
 MAX_CRAWL_RESPONSE_BYTES = env.int("MAX_CRAWL_RESPONSE_BYTES", default=2 * 1024 * 1024)
@@ -403,5 +400,7 @@ else:
     apply_dev_settings(globals(), env)
 
 # Offline responsive layout checks and PDF rendering
-AUDIT_DEVICE_CHECKS = env.bool("AUDIT_DEVICE_CHECKS", default=True)
 AUDIT_BROWSER_CHANNEL = env("AUDIT_BROWSER_CHANNEL", default="")
+
+# Search Console uses the connected project user. PageSpeed uses a server key.
+GOOGLE_PAGESPEED_API_KEY = env("GOOGLE_PAGESPEED_API_KEY", default="")

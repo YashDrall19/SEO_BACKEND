@@ -6,7 +6,7 @@ All primary entities use UUID primary keys (`TimeStampedUUIDModel`) to prevent e
 
 - **accounts**: `User`, `UserProfile`, `EmailVerificationToken`, `PhoneVerificationCode`, `PasswordResetToken`, `UserSession`
 - **projects**: `Project`, `ProjectMembership` (`UniqueConstraint(project, user)`)
-- **seo_audit**: `SiteCrawl`, `CrawledPage`, [`EnquiryAuditReport`](enquiry-audits.md)
+- **seo_audit**: `SiteCrawl`, `CrawledPage`, [`EnquiryAuditReport` and `GoogleAuditRun`](enquiry-audits.md) with one report per request and a snapshot per processing attempt
 - **research**: `ResearchRecord` (cached keyword, SERP, competitor, GEO audit, brief, ideas, and deep research packs)
 - **brain**: `BrainEntry` (kinds: `crawl`, `keywords`, `research`, `draft`, `approval`, `publication`, `learning`, `note`; includes `embedding_vector` JSON placeholder)
 - **articles**: `Article`, `ArticleVersion` (`UniqueConstraint(article, version_number)`)

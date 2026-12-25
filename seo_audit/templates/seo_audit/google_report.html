@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>RankPilot | Website audit</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf1f5;color:#162939;font:14px/1.47 Arial,sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{max-width:1000px;margin:auto}
+.sheet{background:white;padding:38px;margin:16px 0;border-radius:16px}
+header{color:#fff;background:#102a3a;border-radius:14px;padding:24px 26px;position:relative;border-top:4px solid #fb7628}
+header p,header small{color:#c6d6de}
+.brand,.line,.pair,.metric,.numbers,.scores,.devices,.finding-head{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.brand{font-size:17px;letter-spacing:-.6px;font-weight:bold;margin-bottom:20px}
+.mark{display:inline-flex;gap:3px;align-items:end;margin-right:7px}
+.mark i{display:inline-block;height:8px;width:4px;background:#fb7628;border-radius:1px}
+.mark i+i{height:13px}.mark i+i+i{height:18px}
+.kicker,th,.eyebrow{font:bold 11px/1.45 Arial,sans-serif;text-transform:uppercase;letter-spacing:1.3px;color:#9e430c}
+header .kicker{color:#ffb77a}
+h1,h2,h3,p{margin:0}
+h1{font-size:30px;letter-spacing:-1px;line-height:1.2;margin-bottom:7px}
+h2{font-size:22px;letter-spacing:-.6px;line-height:1.15}
+h3{font-size:16px;letter-spacing:-.25px;line-height:1.3}
+p,small{color:#485d6e}small{display:block;font-size:12px}
+.line{margin:24px 0 10px;align-items:baseline}
+.line small{text-align:right}
+.devices{align-items:stretch}
+.card,.number{flex:1;min-width:0;border:1px solid #dce3e9;border-radius:12px;padding:18px}
+.card h2{font-size:18px}
+.card .pair{padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid #dae3e8}
+.scores{align-items:start;gap:6px}
+.score{min-width:0;flex:1}
+.score strong{font-size:23px;letter-spacing:-.7px}
+.score small{font-size:11px}
+.good{color:#037353}.needs{color:#965006}.low{color:#b2212b}
+.scale{margin:12px 0 0;font-size:12px;display:flex;flex-wrap:wrap;gap:6px 18px}
+.scale b:before,.value:before{display:inline-block;content:"";height:7px;width:7px;margin-right:6px;border-radius:50%;background:currentColor;vertical-align:2px}
+table{width:100%;table-layout:fixed;border-spacing:0;font-size:13px}
+th,td{padding:10px 12px;text-align:right;border-bottom:1px solid #dee5ea}
+th{background:#edf3f6;color:#425a6e;letter-spacing:.8px;font-size:10px}
+th:first-child,td:first-child{text-align:left;width:44%}
+th:first-child{border-radius:7px 0 0 7px}th:last-child{border-radius:0 7px 7px 0}
+td b{color:#172b3b}.value{font-size:15px}
+.focus{margin-top:18px;padding:16px 18px;background:#eff6f6;border-radius:10px;border-left:3px solid #14736c}
+.focus p{margin-top:5px;color:#284756}
+.footnote{margin-top:16px;padding-top:12px;border-top:1px solid #d7e0e6}
+.footnote small+small{margin-top:5px}
+.mast{padding:0 0 15px;border-bottom:2px solid #132d3e}
+.mast h2{font-size:28px;margin-top:5px}
+.mast .time{text-align:right}
+.count{border-radius:30px;display:inline-block;padding:4px 10px;font-size:11px;background:#edf3f6;color:#36536a}
+.finding{border-top:1px solid #dce4e9;padding:13px 0}
+.finding-head{align-items:baseline}
+.finding-head strong{font-size:13px;color:#8e3e08;text-align:right;flex:none;max-width:48%}
+.finding p{margin-top:4px}
+.finding small{margin-top:5px}
+.finding .savings{color:#11605b;font-weight:bold}
+.evidence{margin:9px 0 4px;background:#f3f6f9;padding:4px 10px;border-radius:7px}
+.evidence .metric:last-child{border:0}
+.metric{border-bottom:1px solid #dce4e9;font-size:12px;gap:12px;padding:6px 0}
+.metric span,.metric b{min-width:0;flex:1}
+.metric b{text-align:right}
+.checks p{line-height:1.7}
+.checks h3{margin:0}
+.checks .line{margin-top:15px}
+.search h2{margin:8px 0}.search h3{margin:20px 0 6px}
+.numbers{margin:18px 0;align-items:stretch}.number strong{font-size:20px}
+.search td:first-child,.search th:first-child{width:34%}
+.search td,.search th{padding:7px 4px}
+.search th{letter-spacing:0}
+tr,.card,.finding-head,.metric,.focus,.line,.footnote,.numbers,.mast,header{break-inside:avoid}
+thead{display:table-header-group}
+h2,h3,.line,.finding-head{break-after:avoid}
+@media screen and (max-width:760px){
+.sheet{padding:16px;margin:8px 0}header{padding:16px}h1{font-size:23px}
+.devices,.numbers{flex-direction:column}.card{padding:14px}
+.line,.pair,.finding-head,.brand{flex-wrap:wrap;gap:6px}
+.line small,.mast .time,.finding-head strong{text-align:left;max-width:100%}
+.scores{display:grid;grid-template-columns:1fr 1fr}
+th,td{padding:7px 4px}th{letter-spacing:0}.search table{font-size:11px}
+}
+@media print{
+body{background:white;font-size:12.5px;print-color-adjust:exact}
+.sheet{margin:0;padding:0;border-radius:0}.sheet+.sheet{break-before:page}
+header{padding:20px 22px}.brand{margin-bottom:12px}
+.line{margin:18px 0 9px}.devices{gap:12px}.card{padding:14px}
+.scores{display:grid;grid-template-columns:1.25fr .7fr 1.2fr 1fr;gap:5px}
+.score strong{font-size:21px}.score small{font-size:10px}
+small,.metric,.scale{font-size:11.5px}
+th,td{padding:7px 10px}.finding{padding:9px 0}
+.finding,.check-group{break-inside:avoid}
+.search table{font-size:11px}
+}
+</style>
+</head><body><main>
+<section class="sheet">
+<header>
+<div class="brand"><span><span class="mark"><i></i><i></i><i></i></span>RankPilot</span><span class="kicker">Website audit</span></div>
+<h1>{{ summary.target_url }}</h1>
+<p>{{ summary.date|slice:":10" }} &nbsp; {{ summary.date|slice:"11:19" }} UTC &nbsp; / &nbsp; {% if devices %}Google PageSpeed Insights{% endif %}{% if search %}{% if devices %} &amp; {% endif %}Search Console{% endif %}</p>
+</header>
+{% if devices %}
+<div class="line"><h2>Page scores</h2><small>Google Lighthouse &nbsp; / &nbsp; Out of 100</small></div>
+<div class="devices">
+{% for device in devices %}
+<section class="card">
+<div class="pair"><h2>{{ device.name }}</h2><small>{{ device.issue_count }} to review</small></div>
+<div class="scores">
+{% for category,score in device.scores.items %}
+<div class="score"><strong class="{% if score >= 90 %}good{% elif score >= 50 %}needs{% else %}low{% endif %}">{{ score }}</strong><small>{{ category }}</small></div>
+{% endfor %}
+</div></section>
+{% endfor %}
+</div>
+<div class="scale"><b class="good">90–100 Good</b><b class="needs">50–89 Needs improvement</b><b class="low">0–49 Poor</b></div>
+{% if metrics %}
+<div class="line"><h2>Metrics</h2><small>Simulated page loads &nbsp; / &nbsp; Lower is better</small></div>
+<table>
+<thead><tr><th>Lab measurement</th>{% for device in devices %}<th>{{ device.name }}</th>{% endfor %}</tr></thead>
+<tbody>{% for label,row in metrics.items %}<tr>
+<td><b>{{ label }}</b><small>{{ row.help }}</small></td>
+{% for m in row.values %}<td>{% if m %}<strong class="{% if m.rating %}value {{ m.rating }}{% endif %}">{{ m.value }}</strong>{% else %}—{% endif %}</td>{% endfor %}
+</tr>{% endfor %}</tbody></table>
+{% if has_ratings %}<div class="focus">
+<h3>Where to focus based on lab ratings</h3>
+{% for d in devices %}{% if d.rated %}
+<p><b>{{ d.name }}</b> &nbsp; {% if d.focus %}Review {% for m in d.focus %}{{ m.name|lower }} ({{ m.value }}){% if not forloop.last %} and {% endif %}{% endfor %} first.{% else %}No additional priority identified from the supplied metric scores.{% endif %}</p>
+{% endif %}{% endfor %}
+</div>{% endif %}
+{% endif %}
+<div class="line"><h3>Real-user experience</h3>{% if has_field %}<small>Chrome UX Report &nbsp; / &nbsp; 75th percentile</small>{% endif %}</div>
+{% if has_field %}
+{% for d in devices %}{% for field in d.field %}<div class="metric"><b style="text-align:left">{{ d.name }} · {{ field.scope }}</b></div>
+{% for value in field.values %}<div class="metric"><span>{{ value.label }}</span><b>{{ value.value }} &nbsp; {{ value.rating }}</b></div>{% endfor %}
+{% endfor %}{% endfor %}
+<small>Page results describe this URL. Origin results cover the site and may differ from this page.</small>
+{% else %}<p>Google supplied no real-user percentiles for this test. The lab results alone cannot establish whether this page passes Core Web Vitals.</p>{% endif %}
+<div class="footnote">
+<small><b>Scope</b> &nbsp; One URL, one Lighthouse run per device. Scores can vary with test conditions. A high SEO score covers automated checks on this page and does not predict rankings.</small>
+<small><b>How to read the findings</b> &nbsp; Counts include checks flagged for review. Metrics, hidden checks and manual tests are excluded. Savings are estimates from Google and may overlap.</small>
+</div>
+{% else %}{% include "seo_audit/google_search.html" %}{% endif %}
+</section>
+{% for d in devices %}
+<section class="sheet">
+<div class="mast pair"><div><div class="kicker">PageSpeed Insights &nbsp; / &nbsp; {{ d.name }}</div>
+<h2>{{ d.name }} findings</h2></div><div class="time">
+{% if d.version %}<b>Lighthouse {{ d.version }}</b>{% endif %}
+{% if d.measured %}<small>{{ d.measured|slice:":10" }} &nbsp; {{ d.measured|slice:"11:19" }} UTC</small>{% endif %}</div></div>
+{% if d.final_url and d.final_url != summary.target_url %}<small>Measured URL &nbsp; {{ d.final_url }}</small>{% endif %}
+<div class="line"><h2>Insights</h2><span class="count">{{ d.insights|length }} to review</span></div>
+{% for item in d.insights %}{% include "seo_audit/google_finding.html" %}{% empty %}<p>No improvement flagged in the available insights.</p>{% endfor %}
+<div class="line"><h2>Diagnostics</h2><span class="count">{{ d.diagnostics|length }} to review</span></div>
+{% for item in d.diagnostics %}{% include "seo_audit/google_finding.html" %}{% empty %}<p>No improvement flagged in the available diagnostics.</p>{% endfor %}
+{% if d.other %}
+<div class="line"><h2>Other checks</h2><span class="count">{{ d.other|length }} to review</span></div>
+{% for item in d.other %}{% include "seo_audit/google_finding.html" with category=True %}{% endfor %}
+{% endif %}
+{% if d.information %}<div class="line"><h3>Additional measurements</h3></div>
+{% for item in d.information %}<div class="metric"><span>{{ item.title }}</span><b>{{ item.value }}</b></div>{% endfor %}{% endif %}
+<div class="footnote"><small><b>Verify the changes</b> &nbsp; Repeat the test for this URL on {{ d.name|lower }} after deployment. Compare the same metrics across multiple runs before drawing conclusions.</small></div>
+</section>
+{% endfor %}
+{% if allow_private %}
+{% for d in devices %}{% if d.evidence or d.resources %}
+<section class="sheet">
+<div class="mast"><div class="kicker">PageSpeed Insights &nbsp; / &nbsp; {{ d.name }}</div><h2>Measurement details</h2></div>
+<p>Selected rows from the Lighthouse audit. Resource URLs omit query strings and fragments.</p>
+{% for item in d.evidence %}
+<div class="line"><h3>{{ item.title }}</h3></div>
+<div class="evidence">
+{% for row in item.rows|slice:":4" %}<div class="metric"><span>{{ row.label }}</span>{% if row.values %}<b>{{ row.values }}</b>{% endif %}</div>{% endfor %}
+{% if item.rows|length > 4 %}<small>First four examples shown</small>{% endif %}
+</div>
+{% endfor %}
+{% if d.resources %}
+<div class="line"><h3>Resources by type</h3></div>
+{% for row in d.resources %}<div class="metric"><span>{{ row.label }}</span><b>{{ row.values }}</b></div>{% endfor %}
+{% endif %}
+</section>
+{% endif %}{% endfor %}
+{% endif %}
+{% if checks and allow_private %}
+<section class="sheet checks">
+<div class="mast"><div class="kicker">Google Lighthouse &nbsp; / &nbsp; Supporting evidence</div><h2>Passed checks</h2></div>
+{% for group,names in checks.items %}
+<div class="check-group">
+<div class="line"><h3>{{ group.0 }} &nbsp; · &nbsp; {{ names|length }}</h3><small>{{ group.1 }}</small></div>
+<p>{{ names|join:" &nbsp; · &nbsp; " }}</p></div>
+{% endfor %}
+</section>
+{% endif %}
+{% if devices and search %}{% include "seo_audit/google_search.html" %}{% endif %}
+</main></body></html>

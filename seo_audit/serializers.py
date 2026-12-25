@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from seo_audit.models import CrawledPage, EnquiryAuditReport, SiteCrawl
+from seo_audit.models import CrawledPage, SiteCrawl
 
 
 class CrawlTriggerSerializer(serializers.Serializer):
@@ -58,37 +58,5 @@ class SiteCrawlSerializer(serializers.ModelSerializer):
             "error_message",
             "pages",
             "created_at",
-        )
-        read_only_fields = fields
-
-
-class EnquiryAuditReportSerializer(serializers.ModelSerializer):
-    # Never expose per-URL findings through the ordinary report or rerun responses.
-    report_json = serializers.SerializerMethodField()
-
-    def get_report_json(self, obj):
-        return {
-            key: obj.report_json[key]
-            for key in ("executive_summary", "devices", "pillars", "action_plan")
-            if key in obj.report_json
-        }
-
-    class Meta:
-        model = EnquiryAuditReport
-        fields = (
-            "id",
-            "enquiry",
-            "crawl",
-            "target_url",
-            "status",
-            "overall_score",
-            "technical_score",
-            "onpage_score",
-            "performance_score",
-            "report_json",
-            "report_html",
-            "error_message",
-            "created_at",
-            "updated_at",
         )
         read_only_fields = fields

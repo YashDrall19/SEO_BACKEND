@@ -12,6 +12,7 @@ from core.exceptions import ProviderUnavailableError
 
 
 class GoogleSearchConsoleAdapter:
+    READ_ONLY = "https://www.googleapis.com/auth/webmasters.readonly"
     AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
     TOKEN_URL = "https://oauth2.googleapis.com/token"
     GSC_API_BASE = "https://www.googleapis.com/webmasters/v3"
@@ -19,14 +20,14 @@ class GoogleSearchConsoleAdapter:
     def build_authorization_url(self, *, state: str) -> str:
         client_id = getattr(settings, "GOOGLE_CLIENT_ID", "")
         redirect_uri = getattr(settings, "GOOGLE_REDIRECT_URI", "")
-        if not client_id or not redirect_uri:
+        if not client_id or not redirect_uri or not settings.GOOGLE_CLIENT_SECRET:
             raise ProviderUnavailableError("Google OAuth client credentials are not configured.")
         params = urlencode(
             {
                 "client_id": client_id,
                 "redirect_uri": redirect_uri,
                 "response_type": "code",
-                "scope": "https://www.googleapis.com/auth/webmasters.readonly",
+                "scope": self.READ_ONLY,
                 "access_type": "offline",
                 "prompt": "consent",
                 "state": state,
@@ -40,7 +41,7 @@ class GoogleSearchConsoleAdapter:
         redirect_uri = getattr(settings, "GOOGLE_REDIRECT_URI", "")
         if not client_id or not client_secret:
             raise ProviderUnavailableError("Google OAuth client credentials are not configured.")
-        with httpx.Client(timeout=15.0) as client:
+        with httpx.Client(timeout=15.0, trust_env=False, follow_redirects=False) as client:
             resp = client.post(
                 self.TOKEN_URL,
                 data={
@@ -57,7 +58,9 @@ class GoogleSearchConsoleAdapter:
     def refresh_access_token(self, *, refresh_token: str) -> dict[str, Any]:
         client_id = getattr(settings, "GOOGLE_CLIENT_ID", "")
         client_secret = getattr(settings, "GOOGLE_CLIENT_SECRET", "")
-        with httpx.Client(timeout=15.0) as client:
+        if not client_id or not client_secret:
+            raise ProviderUnavailableError("Google OAuth client credentials are not configured.")
+        with httpx.Client(timeout=15.0, trust_env=False, follow_redirects=False) as client:
             resp = client.post(
                 self.TOKEN_URL,
                 data={

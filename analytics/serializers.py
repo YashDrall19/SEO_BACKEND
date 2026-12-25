@@ -52,6 +52,13 @@ class PublicEnquiryCreateSerializer(serializers.Serializer):
 
 
 class EnquiryAuditSummarySerializer(serializers.Serializer):
+    retry_allowed = serializers.BooleanField(read_only=True)
+    trigger = serializers.CharField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    started_at = serializers.DateTimeField(read_only=True)
+    completed_at = serializers.DateTimeField(read_only=True)
+    provider = serializers.CharField(read_only=True)
+    google_summary = serializers.JSONField(read_only=True)
     pages_crawled = serializers.SerializerMethodField()
     progress = serializers.SerializerMethodField()
 
@@ -76,7 +83,6 @@ class EnquiryAuditSummarySerializer(serializers.Serializer):
     technical_score = serializers.IntegerField(allow_null=True, read_only=True)
     onpage_score = serializers.IntegerField(allow_null=True, read_only=True)
     performance_score = serializers.IntegerField(allow_null=True, read_only=True)
-    error_message = serializers.CharField(read_only=True)
 
 
 class AdminEnquirySerializer(serializers.ModelSerializer):

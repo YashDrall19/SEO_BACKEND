@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 
 from core.models import TimeStampedUUIDModel
 
@@ -54,6 +54,23 @@ class Enquiry(TimeStampedUUIDModel):
         indexes = [
             models.Index(fields=["status", "created_at"]),
         ]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding or not self.website:
+            return super().save(*args, **kwargs)
+
+        from seo_audit.enquiry_audit import enqueue_enquiry_audit
+
+        # Every normal creation path saves the initial report atomically with the enquiry.
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            enqueue_enquiry_audit(self)
+
+    @property
+    def audit_report(self):
+        if hasattr(self, "latest_audits"):
+            return next(iter(self.latest_audits), None)
+        return self.audit_reports.order_by("-created_at", "-id").first()
 
     def __str__(self) -> str:
         return f"{self.name} <{self.email}> [{self.status}]"

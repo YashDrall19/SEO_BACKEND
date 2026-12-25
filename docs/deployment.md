@@ -22,9 +22,9 @@
 8. Configure S3/GCS-compatible object storage for generated images (`media/`) instead of ephemeral container local disk.
 9. Set provider spend alerts on Anthropic, OpenAI, Semrush, DataForSEO, and Searlo dashboards.
 
-## Audit form worker
+## Google audits
 
-Run `python manage.py run_audit_worker` as a supervised process alongside the API. See [Private website audits](enquiry-audits.md) for configuration, recovery and verification.
+Production audits use the shared Celery worker. Remove any previous dedicated audit service before upgrading. See [Private website audits](enquiry-audits.md) for configuration, recovery and verification.
 
 ## Required controls for the admin and session rollout
 

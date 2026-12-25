@@ -2,7 +2,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from seo_audit.browser import device_inspector
 from seo_audit.report_details import analyze_pages
 from seo_audit.scope import exclusion
 from seo_audit.services import parse_html_seo_signals
@@ -87,22 +86,3 @@ def test_blank_layout_not_counted_as_pass():
     rows, devices, _ = analyze_pages([snapshot("/app", words=51, text=0)])
     assert devices[0]["clear"] == 0 and devices[0]["blank"] == 1
     assert rows[0]["issues"][0]["label"] == "Requires JS to render"
-
-
-def test_inline_links_and_standalone_targets_in_chromium(settings):
-    settings.AUDIT_DEVICE_CHECKS = True
-    with device_inspector() as inspector:
-        result = inspector.inspect(
-            """<style>body{font-size:14px}button{width:16px;height:16px}</style>
-            <p>Read <a href="/text">this link</a> now</p>
-            <footer><span>Created by <a href="/creator">Author</a></span></footer>
-            <span><a href="/note">More information</a></span><nav><a href="/nav">Standalone</a></nav>
-            <button aria-label="go"></button>""",
-            BASE,
-            lambda *_: None,
-        )
-    for device in ("Mobile", "Desktop"):
-        view = result[device]
-        assert view["controls"] == 5 and view["targetCandidates"] == 2
-        assert view["checks"]["smallTargets"]["count"] == 2
-        assert "Standalone" in str(view["checks"]["smallTargets"]["instances"])

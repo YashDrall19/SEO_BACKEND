@@ -20,7 +20,7 @@ All 14 Django apps sit directly alongside `manage.py`:
 - `accounts/` — Custom email `User`, RBAC (`super_admin`, `admin`, `brand_owner`, `freelancer`, `project_member`), email/phone verification, password reset, MFA, session management, DPDP/GDPR export & deactivation
 - `projects/` — Multi-project management, `ProjectMembership`, active project switching, strict tenant selectors
 - `integrations/` — Centralized provider adapters (`semrush`, disabled `ubersuggest` stub, `dataforseo`, `serp`, `llm`, `images`, `wordpress`, `github`, `webhook`, `google_search_console`, `stripe_client`)
-- `seo_audit/` — SSRF-hardened website crawler, `robots.txt`/sitemap checks, findings, 5/hr user rate limit, rate-limited public audit
+- `seo_audit/` — [Google enquiry audits](docs/enquiry-audits.md), separate SSRF-hardened project crawler, `robots.txt`/sitemap checks, findings, 5/hr user rate limit, rate-limited public audit
 - `research/` — Keyword discovery fallback chain (`Semrush -> Ubersuggest [disabled] -> DataForSEO -> SERP`), strict no-fabrication opportunity scoring, deep research, competitor & GEO audits, briefs/ideas
 - `brain/` — Per-project persistent memory (`Project Brain`), top-6 relevance retrieval, child LLM (`BRAIN_MODEL`) lesson distillation & Q&A, non-blocking writes
 - `articles/` — Draft generation, version history & restore, quality checks (dead-link removal & originality), ratings, refresh flow
@@ -49,11 +49,10 @@ All 14 Django apps sit directly alongside `manage.py`:
    python manage.py migrate
    python manage.py create_rankpilot_admin --email admin@rankpilot.local --password 'Str0ng!AdminPassword'
    ```
-4. Run the API, Celery and [private audit worker](docs/enquiry-audits.md) in separate terminals:
+4. Run the API and shared Celery worker in separate terminals. [Google audits](docs/enquiry-audits.md) run inside Django in development.
    ```bash
    python manage.py runserver
    celery -A config worker -l info
-   python manage.py run_audit_worker
    ```
 5. Run automated tests:
    ```bash

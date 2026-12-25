@@ -1,0 +1,9 @@
+<article class="finding">
+{% if category %}<span class="kicker">{{ item.category }}</span>{% endif %}
+<div class="finding-head"><h3>{{ item.title }}</h3>{% if item.value %}<strong>{{ item.value }}</strong>{% endif %}</div>
+{% if item.description %}<p>{{ item.description }}</p>{% endif %}
+{% if item.savings %}<small class="savings">Estimated metric savings &nbsp; {{ item.savings }}</small>{% endif %}
+{% if allow_private %}
+{% if item.explanation %}<small>{{ item.explanation }}</small>{% endif %}
+{% endif %}
+</article>

@@ -1,8 +1,10 @@
 from rest_framework import serializers
+
 from tracking.models import Backlink, GoogleConnection, RankCheck
 
 
 class GSCConnectSerializer(serializers.Serializer):
+    enquiry_audits = serializers.BooleanField(default=False)
     project_id = serializers.UUIDField(required=False)
 
 

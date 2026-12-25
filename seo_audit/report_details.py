@@ -448,10 +448,27 @@ def render_document(data, crawl, rows, devices, *, detailed=False):
 
 
 def saved_document(report, *, detailed=False):
+    if report.provider == "google":
+        from seo_audit.google_report import (
+            GOOGLE_REPORT_VERSION,
+            google_document,
+            report_data,
+        )
+
+        data = report.report_json
+        if (
+            data.get("report_version") != GOOGLE_REPORT_VERSION
+            or not report.report_html
+        ):
+            # Older snapshots predate the unified report. Never rewrite their history.
+            data = report_data(report.google_runs.get(pk=report.attempt_id))
+        elif detailed:
+            return report.report_html
+        return google_document(data, allow_private=detailed)
     if not detailed and report.report_json.get("report_version") == REPORT_VERSION:
         return report.report_html
     if not report.crawl_id:
-        return report.report_html if not detailed else ""
+        return report.report_html
     if report.report_json.get("report_version", 0) < REPORT_VERSION:
         # Keep both views consistent until the stored scores are upgraded.
         from seo_audit.report_generator import build_enquiry_audit_report

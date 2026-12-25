@@ -1,9 +1,9 @@
-from django.db import transaction
+from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
-from rest_framework.views import APIView
 from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminRole, IsVerifiedActiveUser
 from analytics.models import Enquiry, Testimonial
@@ -27,6 +27,7 @@ from analytics.services import (
 )
 from core.security.audit import record_audit_event
 from projects.selectors import get_project_for_user
+from seo_audit.models import EnquiryAuditReport
 
 
 class ProjectAnalyticsView(APIView):
@@ -110,8 +111,8 @@ class AdminTestimonialDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 
 class PublicEnquiryCreateView(APIView):
-    permission_classes = [permissions.AllowAny]
-    authentication_classes = []
+    permission_classes = (permissions.AllowAny,)
+    authentication_classes = ()
 
     throttle_scope = "audit_enquiry"
 
@@ -124,16 +125,11 @@ class PublicEnquiryCreateView(APIView):
         location_str = serializer.validated_data.get("location") or ", ".join(
             p for p in (geo.get("city"), geo.get("country")) if p
         )
-        with transaction.atomic():
-            enquiry = Enquiry.objects.create(
-                **{k: v for k, v in serializer.validated_data.items() if k != "location"},
-                ip_address=ip,
-                location=location_str[:180],
-            )
-            if enquiry.source == "audit_form" and enquiry.website:
-                from seo_audit.enquiry_audit import enqueue_enquiry_audit
-
-                enqueue_enquiry_audit(enquiry)
+        enquiry = Enquiry.objects.create(
+            **{k: v for k, v in serializer.validated_data.items() if k != "location"},
+            ip_address=ip,
+            location=location_str[:180],
+        )
         return Response({"ok": True, "id": str(enquiry.id)}, status=status.HTTP_201_CREATED)
 
 
@@ -154,15 +150,20 @@ class AdminEnquiryListView(generics.ListAPIView):
     def get_queryset(self):
         if getattr(self, "swagger_fake_view", False):
             return Enquiry.objects.none()
-        return Enquiry.objects.select_related("audit_report", "audit_report__crawl").defer(
-            "audit_report__report_json", "audit_report__report_html"
+        latest = (
+            EnquiryAuditReport.objects.select_related("crawl")
+            .defer("report_json", "report_html", "error_details", "error_message", "email_error")
+            .order_by("-created_at", "-id")[:1]
+        )
+        return Enquiry.objects.order_by("-created_at", "-id").prefetch_related(
+            Prefetch("audit_reports", queryset=latest, to_attr="latest_audits")
         )
 
 
 class AdminEnquiryDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAdminRole]
     serializer_class = AdminEnquirySerializer
-    queryset = Enquiry.objects.select_related("audit_report").all()
+    queryset = Enquiry.objects.all()
     lookup_url_kwarg = "enquiry_id"
 
 

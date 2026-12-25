@@ -1,124 +1,223 @@
-"""Durable, database-only audit queue. The HTTP request never does crawl work."""
+"""Dispatch Google audits after commit, locally in development and via Celery in production."""
 
-import logging
-from datetime import timedelta
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from time import monotonic, sleep
+from urllib.parse import urlsplit
 
-from django.db import transaction
-from django.db.models import Q
+import httpx
+from django.conf import settings
+from django.db import connections, transaction
 from django.utils import timezone
 
-from core.security.ssrf import SSRFProtectionError
-from seo_audit.enquiry_crawler import Excluded, SiteUnavailable, crawl_website
-from seo_audit.models import (
-    AuditReportStatus,
-    CrawlStatus,
-    EnquiryAuditReport,
-    SiteCrawl,
-)
-from seo_audit.report_generator import build_enquiry_audit_report
+from analytics.models import Enquiry
+from core.security.ssrf import SSRFProtectionError, validate_public_url
+from seo_audit.diagnostics import measurements, record
+from seo_audit.google_client import GoogleError, pagespeed, search_console
+from seo_audit.google_report import dashboard_summary, google_document, report_data
+from seo_audit.models import AuditReportStatus, EnquiryAuditReport, GoogleAuditRun
 from seo_audit.scope import main_page_url
 
-logger = logging.getLogger(__name__)
+_local_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="dev-google-audit")
+
+
+def _run_locally(report_id):
+    try:
+        execute_enquiry_audit(report_id)
+    finally:
+        connections.close_all()
+
+
+def _dispatch(report_id):
+    from seo_audit.tasks import run_enquiry_audit_task
+
+    try:
+        if settings.APP_ENV == "development":
+            _local_pool.submit(_run_locally, report_id)
+        else:
+            run_enquiry_audit_task.delay(str(report_id))
+    except Exception:  # noqa: BLE001 - dispatch can fail in either execution backend
+        details = {}
+        record(
+            details, "worker", "dispatch_failed", "Could not start the Google audit."
+        )
+        now = timezone.now()
+        EnquiryAuditReport.objects.filter(
+            pk=report_id, status=AuditReportStatus.QUEUED
+        ).update(
+            status=AuditReportStatus.FAILED,
+            completed_at=now,
+            updated_at=now,
+            error_details=details,
+            google_summary={},
+        )
 
 
 @transaction.atomic
-def enqueue_enquiry_audit(enquiry):
-    """A single row represents the job and its eventual report."""
-    report, created = EnquiryAuditReport.objects.select_for_update().get_or_create(
-        enquiry=enquiry, defaults={"target_url": enquiry.website}
+def enqueue_enquiry_audit(enquiry, *, trigger="automatic", requested_by=None):
+    # Serialize concurrent clicks on the same enquiry. Never rewrite an earlier report.
+    enquiry = Enquiry.objects.select_for_update().get(pk=enquiry.pk)
+    active = enquiry.audit_reports.filter(status__in=["queued", "running"]).first()
+    if active:
+        if not active.retry_allowed:
+            return active
+        active.status = AuditReportStatus.FAILED
+        active.google_summary = {}
+        active.completed_at = timezone.now()
+        record(active.error_details, "worker", "stale", "The audit stopped responding.")
+        active.save(
+            update_fields=[
+                "status",
+                "google_summary",
+                "completed_at",
+                "error_details",
+                "updated_at",
+            ]
+        )
+    report = EnquiryAuditReport.objects.create(
+        enquiry=enquiry,
+        target_url=enquiry.website,
+        trigger=trigger,
+        requested_by=requested_by,
     )
-    if not created and report.status in (
-        AuditReportStatus.COMPLETED,
-        AuditReportStatus.FAILED,
-    ):
-        report.target_url = enquiry.website
-        report.status = AuditReportStatus.QUEUED
-        report.error_message = ""
-        report.overall_score = None
-        report.technical_score = None
-        report.onpage_score = None
-        report.performance_score = None
-        report.report_html = ""
-        report.report_json = {}
-        report.crawl = None
-        report.save()
+    transaction.on_commit(lambda: _dispatch(report.pk))
     return report
 
 
 @transaction.atomic
-def _claim(report_id):
-    # Lock only while claiming. A crashed worker stops renewing its lease.
-    expired = timezone.now() - timedelta(minutes=10)
-    jobs = EnquiryAuditReport.objects.filter(
-        Q(status=AuditReportStatus.QUEUED)
-        | Q(status=AuditReportStatus.RUNNING, updated_at__lt=expired)
-    )
-    if report_id:
-        jobs = jobs.filter(pk=report_id)
+def _claim(report_id, *, redelivered=False):
     report = (
-        jobs.defer("report_html", "report_json")
-        .select_for_update(skip_locked=True)
-        .order_by("updated_at")
+        EnquiryAuditReport.objects.select_for_update()
+        .filter(pk=report_id, provider="google")
         .first()
     )
     if not report:
         return None
-    if report.status == AuditReportStatus.RUNNING:
-        SiteCrawl.objects.filter(pk=report.crawl_id, status=CrawlStatus.RUNNING).update(
-            status=CrawlStatus.FAILED, error_message="Worker stopped responding."
-        )
-    report.crawl = SiteCrawl.objects.create(
-        root_url=main_page_url(report.target_url), status=CrawlStatus.RUNNING
-    )
+    if report.status != AuditReportStatus.QUEUED:
+        if report.status != AuditReportStatus.RUNNING:
+            return None
+        if not redelivered and not report.retry_allowed:
+            return None
+    clean = main_page_url(report.target_url)
+    if not urlsplit(clean).path:
+        clean += "/"
+    run = GoogleAuditRun.objects.create(report=report, url=clean)
+    report.attempt_id = run.pk
+    report.started_at = report.started_at or timezone.now()
     report.status = AuditReportStatus.RUNNING
-    report.save(update_fields=["status", "crawl", "updated_at"])
+    report.google_summary = {"stage": "validating"}
+    report.save(
+        update_fields=[
+            "attempt_id",
+            "started_at",
+            "status",
+            "google_summary",
+            "updated_at",
+        ]
+    )
     return report
 
 
-def execute_enquiry_audit(report_id=None):
-    report = _claim(report_id)
+def execute_enquiry_audit(report_id, *, redelivered=False):
+    # Reserve time to persist the report before the production worker's soft limit.
+    deadline = monotonic() + settings.CELERY_TASK_SOFT_TIME_LIMIT - 20
+    report = _claim(report_id, redelivered=redelivered)
     if not report:
         return None
-
-    # Matching the attempt's crawl ID prevents stale workers overwriting a retry.
-    owned = EnquiryAuditReport.objects.filter(pk=report.pk, crawl_id=report.crawl_id)
-    crawl = report.crawl
-
-    def heartbeat():
-        if not owned.update(updated_at=timezone.now()):
-            raise RuntimeError("Audit cancelled or reassigned.")
-
+    # Each lease writes only to its own snapshot. A stale worker cannot publish it.
+    owned = EnquiryAuditReport.objects.filter(
+        pk=report.pk, attempt_id=report.attempt_id, status=AuditReportStatus.RUNNING
+    )
+    details = report.error_details
     try:
-        crawl_website(crawl, heartbeat)
-        built = build_enquiry_audit_report(enquiry=report.enquiry, crawl=crawl)
-        with transaction.atomic():
-            if not owned.update(
-                **built, status=AuditReportStatus.COMPLETED, updated_at=timezone.now()
-            ):
-                raise RuntimeError("Audit cancelled or reassigned.")
-            crawl.status = CrawlStatus.COMPLETED
-            crawl.seo_score = built["overall_score"]
-            crawl.summary["seo_score"] = crawl.seo_score
-            crawl.save(force_update=True)
-    except Exception as exc:
-        logger.warning("Enquiry audit %s failed (%s)", report.pk, type(exc).__name__)
+        run = report.google_runs.get(pk=report.attempt_id)
+        validate_public_url(run.url, allow_http=True)
+        with httpx.Client(trust_env=False, follow_redirects=False) as client:
+            # Give both devices a first attempt before retrying a failed one.
+            pending = deque(
+                (source, None) for source in ("search_console", "mobile", "desktop")
+            )
+            while pending:
+                source, retry_at = pending.popleft()
+                if retry_at is not None:
+                    if deadline - max(retry_at, monotonic()) < 30:
+                        continue
+                    sleep(max(0, retry_at - monotonic()))
+                if not owned.update(
+                    google_summary={"stage": source}, updated_at=timezone.now()
+                ):
+                    return None
+                try:
+                    raw = (
+                        search_console(client, run.url, details)
+                        if source == "search_console"
+                        else pagespeed(
+                            client,
+                            run.url,
+                            source,
+                            timeout=max(1, min(180, deadline - monotonic())),
+                        )
+                    )
+                    result = measurements(raw, details, source)
+                    setattr(run, source, result)
+                    # Validate each source before combining it with the others.
+                    report_data(run)
+                except Exception as exc:  # noqa: BLE001 - isolate independent providers
+                    if isinstance(exc, GoogleError):
+                        record(details, source, exc.code, str(exc))
+                        if (
+                            source != "search_console"
+                            and retry_at is None
+                            and exc.retry_after is not None
+                        ):
+                            pending.append((source, monotonic() + exc.retry_after))
+                    else:
+                        record(
+                            details,
+                            source,
+                            "invalid_result",
+                            "Could not process this source.",
+                        )
+                    setattr(run, source, {})
+                run.save(update_fields=[source, "updated_at"])
+                if not owned.update(error_details=details, updated_at=timezone.now()):
+                    return None
+
+        available = bool(run.search_console or run.mobile or run.desktop)
+        data = report_data(run) if available else {}
+        owned.update(
+            report_json=data,
+            report_html=google_document(data, allow_private=True) if available else "",
+            google_summary=dashboard_summary(data) if available else {},
+            completed_at=timezone.now(),
+            status=AuditReportStatus.COMPLETED
+            if available
+            else AuditReportStatus.FAILED,
+            error_details=details,
+            updated_at=timezone.now(),
+        )
+    except Exception as exc:  # noqa: BLE001 - only persist fixed failure descriptions
         if isinstance(exc, SSRFProtectionError):
-            error = "The website address was blocked by the public site checks."
-        elif isinstance(exc, (Excluded, SiteUnavailable)):
-            error = str(exc)[:250]
-        elif isinstance(exc, ValueError) and str(exc).startswith("No accessible HTML pages"):
-            error = "No accessible HTML pages. Check the website URL and crawl permissions."
+            record(
+                details,
+                "validation",
+                "blocked_url",
+                "The website address failed public site checks.",
+            )
         else:
-            error = "The audit could not be completed. Please try again."
-        with transaction.atomic():
-            SiteCrawl.objects.filter(pk=crawl.pk).update(
-                status=CrawlStatus.FAILED,
-                error_message=error,
-                updated_at=timezone.now(),
+            record(
+                details,
+                "worker",
+                "processing_failed",
+                "Could not finish processing the audit.",
             )
-            owned.update(
-                status=AuditReportStatus.FAILED,
-                error_message=error,
-                updated_at=timezone.now(),
-            )
-    return owned.first()
+        owned.update(
+            completed_at=timezone.now(),
+            status=AuditReportStatus.FAILED,
+            google_summary={},
+            error_details=details,
+            updated_at=timezone.now(),
+        )
+    return EnquiryAuditReport.objects.filter(
+        pk=report.pk, attempt_id=report.attempt_id
+    ).first()

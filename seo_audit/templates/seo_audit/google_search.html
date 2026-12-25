@@ -1,0 +1,24 @@
+{% if search %}
+<section class="sheet search">
+<div class="kicker">Search Console</div>
+<h2>Google Search visibility</h2>
+<p>Web search across <b>{{ search.property }}</b> &nbsp; · &nbsp; {{ search.start }} to {{ search.end }} (Pacific time)</p>
+{% if search.totals %}
+<div class="numbers">
+<div class="number"><small>Clicks</small><strong>{{ search.totals.clicks|floatformat:"0g" }}</strong></div>
+<div class="number"><small>Impressions</small><strong>{{ search.totals.impressions|floatformat:"0g" }}</strong></div>
+<div class="number"><small>Click-through rate</small><strong>{{ search.totals.ctr }}%</strong></div>
+<div class="number"><small>Avg. position</small><strong>{{ search.totals.position }}</strong></div>
+</div>
+{% endif %}
+{% if search.coverage %}<h3>Submitted page in Google's index</h3><p>{{ search.coverage }}</p>
+<small>URL Inspection reflects Google's indexed version. A live test may differ.</small>{% endif %}
+{% if allow_private %}{% for field,value in search.index.items %}<div class="metric"><span>{{ field }}</span><b>{{ value }}</b></div>{% endfor %}
+{% endif %}
+{% for label,rows in search.tables.items %}{% if rows %}{% if allow_private or label == "Devices" %}
+<h3>{{ label }}</h3>
+<table><thead><tr><th>{{ label }}</th><th>Clicks</th><th>Impressions</th><th>CTR</th><th>Avg. position</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td>{{ row.label }}</td><td>{{ row.clicks|floatformat:"0g" }}</td><td>{{ row.impressions|floatformat:"0g" }}</td><td>{{ row.ctr }}%</td><td>{{ row.position }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}{% endif %}{% endfor %}
+</section>
+{% endif %}

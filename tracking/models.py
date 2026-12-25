@@ -16,6 +16,7 @@ class GoogleConnection(TimeStampedUUIDModel):
         on_delete=models.CASCADE,
         related_name="google_connection",
     )
+    enquiry_audits = models.BooleanField(default=False)
     site_property = models.CharField(max_length=500, blank=True, default="")
     access_token_encrypted = models.TextField()
     refresh_token_encrypted = models.TextField(blank=True, default="")
